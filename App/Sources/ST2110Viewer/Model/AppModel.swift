@@ -386,7 +386,7 @@ final class AppModel {
 
     func receiveOwnStream() {
         guard sender.isSending, sender.videoSDP != nil || sender.audioSDP != nil else { return }
-        let name = "Eigener 2110-Viewer-Strom"
+        let name = "Eigener 2110-Studio-Strom"
         var src = saved.first(where: { $0.name == name }) ?? SavedSource(name: name, origin: .sdp)
         src.videoSDP = sender.videoSDP
         src.audioSDP = sender.audioSDP

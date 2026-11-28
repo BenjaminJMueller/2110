@@ -1,9 +1,9 @@
 # Third-Party Notices / Drittanbieter-Hinweise
 
-2110 Viewer selbst steht unter der **MIT-Lizenz** (`LICENSE`). Dieses Dokument listet
+2110 Studio selbst steht unter der **MIT-Lizenz** (`LICENSE`). Dieses Dokument listet
 **alle** fremden Bestandteile: was in der ausgelieferten App (DMG) steckt, was nur
 beim Bauen oder Testen verwendet wird, und worauf sich das Projekt inhaltlich stützt.
-Es wird unverändert in die App kopiert (`2110 Viewer.app/Contents/Resources/Licenses/`).
+Es wird unverändert in die App kopiert (`2110 Studio.app/Contents/Resources/Licenses/`).
 
 ## 1 In der App enthalten (Binärverteilung)
 
@@ -15,7 +15,7 @@ Video und Audio aus Dateien und von der Kamera dekodiert macOS selbst (AVFoundat
 | Bestandteil | Version | Dateien im Bundle | Lizenz | Lizenztext |
 |---|---|---|---|---|
 | GStreamer core (Bibliotheken `gstreamer`, `gstbase`, `gstnet`; Plugin `coreelements`; `gst-plugin-scanner`) | 1.28.8 | `Frameworks/libgst{reamer,base,net}-1.0.0.dylib`, `PlugIns/libgstcoreelements.dylib`, `Helpers/gst-plugin-scanner` | LGPL-2.1-or-later | `LGPL-2.1.txt` |
-| gst-ptp-helper (aus GStreamer core, Rust) | 1.28.8, **angepasst**: läuft ohne Root-Rechte mit normaler Priorität weiter ([Patch](packaging/patches/gst-ptp-helper-priority.patch)); von 2110 Viewer selbst aus dem Quelltext gebaut (`scripts/build-ptp-helper.sh`) | `Helpers/gst-ptp-helper` | MPL-2.0 | `MPL-2.0.txt` |
+| gst-ptp-helper (aus GStreamer core, Rust) | 1.28.8, **angepasst**: läuft ohne Root-Rechte mit normaler Priorität weiter ([Patch](packaging/patches/gst-ptp-helper-priority.patch)); von 2110 Studio selbst aus dem Quelltext gebaut (`scripts/build-ptp-helper.sh`) | `Helpers/gst-ptp-helper` | MPL-2.0 | `MPL-2.0.txt` |
 | GStreamer Base Plugins (Bibliotheken `app`, `audio`, `video`, `rtp`, `tag`, `pbutils`; Plugins `app`, `audioconvert`, `audioresample`, `volume`, `videotestsrc`, `audiotestsrc`, `videoconvertscale`) | 1.28.8 | `Frameworks/libgst{app,audio,video,rtp,tag,pbutils}-1.0.0.dylib`, `PlugIns/…` | LGPL-2.1-or-later | `LGPL-2.1.txt` |
 | GStreamer Good Plugins (`udp`, `rtp`, `osxaudio`) | 1.28.8 | `PlugIns/libgst{udp,rtp,osxaudio}.dylib` | LGPL-2.1-or-later | `LGPL-2.1.txt` |
 | GLib, GObject, GIO, GModule | 2.82.4 (+ cerbero-Patches) | `Frameworks/lib{glib,gobject,gio,gmodule}-2.0.0.dylib` | LGPL-2.1-or-later | `LGPL-2.1.txt` |
@@ -30,12 +30,12 @@ Video und Audio aus Dateien und von der Kamera dekodiert macOS selbst (AVFoundat
 
 * Der vollständige entsprechende Quellcode (Upstream-Archive mit SHA-256 aus den
   cerbero-Rezepten **plus** cerbero 1.28.8 mit allen Patches und Build-Rezepten)
-  wird mit jeder Veröffentlichung als `2110-Viewer-<Version>-third-party-sources.tar.gz`
+  wird mit jeder Veröffentlichung als `2110-Studio-<Version>-third-party-sources.tar.gz`
   neben dem DMG bereitgestellt. Erzeugt wird er reproduzierbar mit
   `scripts/fetch-third-party-sources.sh`. Details: `docs/LGPL-Quellen.md`.
 * Die LGPL-Bibliotheken sind separate, dynamisch gelinkte Dateien. Sie lassen sich
   durch eigene kompatible Builds ersetzen (danach die App neu signieren, z. B.
-  `codesign --force --deep --sign - 2110 Viewer.app`). 2110 Viewer verbietet weder
+  `codesign --force --deep --sign - 2110 Studio.app`). 2110 Studio verbietet weder
   Reverse Engineering zur Fehlersuche an diesen Bibliotheken noch deren Austausch.
 
 ## 2 Vom Betriebssystem genutzt (nicht mitgeliefert)
@@ -78,5 +78,5 @@ verwendet.
 „Blackmagic Design“, „Blackmagic 2110 IP Converter“, „ATEM“, „HyperDeck“ sind
 Marken von Blackmagic Design Pty. Ltd.; „Mac“, „macOS“, „Apple Silicon“, „Liquid
 Glass“, „Thunderbolt“ (Intel) sind Marken ihrer Inhaber. Die Namen dienen nur der
-Beschreibung der Kompatibilität. 2110 Viewer ist ein unabhängiges Projekt und weder mit
+Beschreibung der Kompatibilität. 2110 Studio ist ein unabhängiges Projekt und weder mit
 Blackmagic Design noch mit Apple verbunden.

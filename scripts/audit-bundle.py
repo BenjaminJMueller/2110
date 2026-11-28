@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lizenz- und Inhaltsprüfung für 2110 Viewer.app bzw. das gemountete DMG.
+"""Lizenz- und Inhaltsprüfung für 2110 Studio.app bzw. das gemountete DMG.
 
 Prüft:
   1. Jede ausführbare Datei / Bibliothek ist einem bekannten Bestandteil mit
@@ -9,7 +9,7 @@ Prüft:
   4. Keine GPL-/Codec-/Herstellerbestandteile (Negativliste über Dateinamen).
   5. Keine Dateien mit unbekannter Herkunft (alles außerhalb der Positivliste ist ein Fehler).
 
-Aufruf: audit-bundle.py <2110 Viewer.app | gemountetes DMG-Verzeichnis> [--report datei]
+Aufruf: audit-bundle.py <2110 Studio.app | gemountetes DMG-Verzeichnis> [--report datei]
 Rückgabe 0 = in Ordnung.
 """
 import os
@@ -17,7 +17,7 @@ import re
 import sys
 
 LICENSE_FILES = {
-    "MIT (2110 Viewer)": "LICENSE",
+    "MIT (2110 Studio)": "LICENSE",
     "LGPL-2.1-or-later": "LGPL-2.1.txt",
     "LGPL-2.0-or-later": "LGPL-2.1.txt",
     "BSD (ORC)": "orc-BSD.txt",
@@ -30,7 +30,7 @@ LICENSE_FILES = {
 
 # (Regex auf Pfad relativ zu Contents/, Bestandteil, Lizenz)
 ALLOW = [
-    (r"^MacOS/ST2110Viewer$", "2110 Viewer", "MIT (2110 Viewer)"),
+    (r"^MacOS/ST2110Viewer$", "2110 Studio", "MIT (2110 Studio)"),
     (r"^Helpers/gst-plugin-scanner$", "GStreamer core 1.28.8", "LGPL-2.1-or-later"),
     (r"^Helpers/gst-ptp-helper$", "gst-ptp-helper 1.28.8 (angepasst)", "MPL-2.0"),
     (r"^Frameworks/libgst(reamer|base|net)-1\.0\.0\.dylib$", "GStreamer core 1.28.8", "LGPL-2.1-or-later"),
@@ -46,14 +46,14 @@ ALLOW = [
     (r"^Frameworks/libz\.1\.dylib$", "zlib 1.3.1", "Zlib"),
     (r"^Frameworks/Sparkle\.framework/", "Sparkle 2.10.1", "MIT (Sparkle)"),
     # Nicht ausführbare Dateien
-    (r"^Info\.plist$", "2110 Viewer", "MIT (2110 Viewer)"),
-    (r"^PkgInfo$", "2110 Viewer", "MIT (2110 Viewer)"),
+    (r"^Info\.plist$", "2110 Studio", "MIT (2110 Studio)"),
+    (r"^PkgInfo$", "2110 Studio", "MIT (2110 Studio)"),
     (r"^_CodeSignature/CodeResources$", "Signatur", None),
-    (r"^Resources/AppIcon\.icns$", "2110 Viewer (eigenes Symbol)", "MIT (2110 Viewer)"),
-    (r"^Resources/gstreamer-files\.txt$", "2110 Viewer", "MIT (2110 Viewer)"),
+    (r"^Resources/AppIcon\.icns$", "2110 Studio (eigenes Symbol)", "MIT (2110 Studio)"),
+    (r"^Resources/gstreamer-files\.txt$", "2110 Studio", "MIT (2110 Studio)"),
     (r"^Resources/Licenses/[^/]+$", "Lizenztexte", None),
-    (r"^Resources/(de|en)\.lproj/(Localizable|InfoPlist)\.strings$", "2110 Viewer (Sprachdatei)", "MIT (2110 Viewer)"),
-    (r"^Resources/Translations-en\.json$", "2110 Viewer (Übersetzung)", "MIT (2110 Viewer)"),
+    (r"^Resources/(de|en)\.lproj/(Localizable|InfoPlist)\.strings$", "2110 Studio (Sprachdatei)", "MIT (2110 Studio)"),
+    (r"^Resources/Translations-en\.json$", "2110 Studio (Übersetzung)", "MIT (2110 Studio)"),
 ]
 
 DENY = re.compile(r"(x264|x265|libav|avdec|avcodec|ffmpeg|faad|a52|mpeg2dec|dvdread|dvdsub|lame|mpg123|"

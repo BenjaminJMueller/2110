@@ -1,12 +1,12 @@
-<p align="center"><img src="packaging/icon/AppIcon-1024.png" width="128" alt="2110-Viewer-Symbol"></p>
+<p align="center"><img src="packaging/icon/AppIcon-1024.png" width="128" alt="2110-Studio-Symbol"></p>
 
-# 2110 Viewer
+# 2110 Studio
 
 [English](README.md) | **Deutsch**
 
-**ST 2110 am Mac empfangen, senden und analysieren.** Entstanden für die Lehre. Aktuell in der Entwicklung.
+**ST 2110 am Mac empfangen, senden und analysieren.** Entstanden für die Lehre. Aktuell in der Entwicklung. Bis Version 1.2.8 hieß die App „2110 Viewer“.
 
-**[DMG laden](https://github.com/BenjaminJMueller/2110/releases/latest/download/2110-Viewer.dmg)** (macOS 14 oder neuer, Apple Silicon) | **[Webseite](https://benjaminjmueller.github.io/2110/)**
+**[DMG laden](https://github.com/BenjaminJMueller/2110/releases/latest/download/2110-Studio.dmg)** (macOS 14 oder neuer, Apple Silicon) | **[Webseite](https://benjaminjmueller.github.io/2110/)**
 
 | Empfangen | Senden | Analysieren |
 |---|---|---|
@@ -21,9 +21,9 @@ Projektseite: https://benjaminjmueller.github.io/2110/
 
 ## Installation
 
-DMG öffnen, **2110 Viewer** in **Programme** ziehen, starten. GStreamer und alle Bibliotheken sind in der App enthalten. Solange die App nicht notarisiert ist (es fehlt ein Apple-Developer-Konto), beim ersten Start einmal *Systemeinstellungen › Datenschutz & Sicherheit › Dennoch öffnen*. Details: [Nutzeranleitung](docs/05-Nutzeranleitung.md).
+DMG öffnen, **2110 Studio** in **Programme** ziehen, starten. GStreamer und alle Bibliotheken sind in der App enthalten. Solange die App nicht notarisiert ist (es fehlt ein Apple-Developer-Konto), beim ersten Start einmal *Systemeinstellungen › Datenschutz & Sicherheit › Dennoch öffnen*. Details: [Nutzeranleitung](docs/05-Nutzeranleitung.md).
 
-Die DMG liegt unter [Releases](https://github.com/BenjaminJMueller/2110/releases), zusammen mit dem Quellpaket der eingebetteten Bibliotheken und den Lizenzprüfberichten. Zwischenstände gibt es als Artefakt jedes CI-Laufs (Actions › „Build und Tests“ › *2110-Viewer-dmg*).
+Die DMG liegt unter [Releases](https://github.com/BenjaminJMueller/2110/releases), zusammen mit dem Quellpaket der eingebetteten Bibliotheken und den Lizenzprüfberichten. Zwischenstände gibt es als Artefakt jedes CI-Laufs (Actions › „Build und Tests“ › *2110-Studio-dmg*).
 
 ## Dokumentation
 
@@ -59,7 +59,7 @@ site/              Projektseite (GitHub Pages)
 ## Bauen
 
 ```bash
-./scripts/build-app.sh          # macOS mit Xcode 26, ergibt dist/2110 Viewer.app und dist/2110-Viewer-<Version>.dmg
+./scripts/build-app.sh          # macOS mit Xcode 26, ergibt dist/2110 Studio.app und dist/2110-Studio-<Version>.dmg
 make -C core && make -C core test   # Kern und Tests (Linux oder macOS mit pkg-config)
 ```
 

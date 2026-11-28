@@ -51,11 +51,11 @@ Goal: verification with **real Blackmagic hardware**. Please report every row wi
 | # | Step | Expected |
 |---|---|---|
 | T9 | Send mode, test pattern 1080p25, 2 channels, “Time from PTP grandmaster” on, “Offer as NMOS source” on, “Send” | status “PTP, grandmaster …”, data rate about 1.1 Gbit/s |
-| T10 | On the 3x3G, look in the LCD menu under *Outputs* or Converters Setup › 2110 › Receiver | the 2110 Viewer stream appears in the list; after selecting it, color bars and 1 kHz at the SDI output |
-| T11 | Alternatively, in 2110 Viewer “Send to a Device › Connect” (IS-05) | SDI output shows color bars; record the result and any error message |
+| T10 | On the 3x3G, look in the LCD menu under *Outputs* or Converters Setup › 2110 › Receiver | the 2110 Studio stream appears in the list; after selecting it, color bars and 1 kHz at the SDI output |
+| T11 | Alternatively, in 2110 Studio “Send to a Device › Connect” (IS-05) | SDI output shows color bars; record the result and any error message |
 | T12 | Send the lip-sync test, SDI output to a monitor with speaker, film in slow motion | flash and beep together (± 1 frame) |
 | T13 | Send a video file (H.264 MP4) and the camera | smooth playback at the SDI output; record “Sent late” and “Audio buffer” |
-| T14 | Send 1080p50, capture it with 2110 Viewer (second Mac) or an analyzer | record ST 2110-21 class, Cmax, loss |
+| T14 | Send 1080p50, capture it with 2110 Studio (second Mac) or an analyzer | record ST 2110-21 class, Cmax, loss |
 
 ## 2c Analysis
 
@@ -108,7 +108,7 @@ Goal: verification with **real Blackmagic hardware**. Please report every row wi
 
 ## 7 Command-line check (optional, for the support team)
 
-The self-test is inside the bundle: `"/Applications/2110 Viewer.app/Contents/MacOS/ST2110Viewer" --selftest`.
+The self-test is inside the bundle: `"/Applications/2110 Studio.app/Contents/MacOS/ST2110Viewer" --selftest`.
 The receive core can also be built as the tool `st2110-probe` (see [build and distribution](build-and-distribution.md)); with `--json` it records machine-readable results.
 
 ## 8 Feedback template

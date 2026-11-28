@@ -13,7 +13,7 @@ cp "$ROOT/packaging/DMG-README.txt" "$STAGE/Read me first.txt"
 cp "$ROOT/LICENSE" "$STAGE/LICENSE.txt"
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGE/THIRD_PARTY_NOTICES.md"
 rm -f "$DMG"
-hdiutil create -volname "2110 Viewer" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
+hdiutil create -volname "2110 Studio" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
 if [ "${SIGN_IDENTITY:--}" != "-" ]; then
   codesign --force --sign "$SIGN_IDENTITY" --timestamp "$DMG"
 fi

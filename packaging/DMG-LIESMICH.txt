@@ -1,9 +1,9 @@
-2110 Viewer – Installation
+2110 Studio – Installation
 ==============================
 
-1. „2110 Viewer“ auf die Verknüpfung „Applications“ (Programme) ziehen.
+1. „2110 Studio“ auf die Verknüpfung „Applications“ (Programme) ziehen.
 2. Das Fenster schließen und das Disk-Image auswerfen.
-3. Im Ordner „Programme“ „2110 Viewer“ öffnen.
+3. Im Ordner „Programme“ „2110 Studio“ öffnen.
 
 Mehr ist nicht zu tun. GStreamer und alle übrigen Bestandteile sind in der App
 enthalten.
@@ -16,7 +16,7 @@ signiert und von Apple notarisiert ist (siehe Projektdokumentation).
   macOS 15 oder neuer:
     1. Die Meldung mit „Fertig“ schließen.
     2. Systemeinstellungen › Datenschutz & Sicherheit öffnen.
-    3. Ganz unten bei „2110 Viewer wurde blockiert …“ auf „Dennoch öffnen“
+    3. Ganz unten bei „2110 Studio wurde blockiert …“ auf „Dennoch öffnen“
        klicken und mit Passwort oder Touch ID bestätigen.
   macOS 14:
     Im Ordner „Programme“ mit gedrückter ctrl-Taste auf die App klicken,

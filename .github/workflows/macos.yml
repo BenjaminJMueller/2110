@@ -66,17 +66,20 @@ jobs:
       - name: Bildschirmfotos für Usability-Prüfung und Webseite
         run: |
           mkdir -p dist/screenshots
+          # Idealer Beispielmitschnitt für die Analyse-Bilder der Webseite
+          python3 -I scripts/make-demo-capture.py "$RUNNER_TEMP/demo.pcap" 2
+          export ST2110_DEMO_CAPTURE="$RUNNER_TEMP/demo.pcap"
           # Zeitbegrenzung 5 min (macOS hat kein „timeout“)
-          perl -e 'alarm 300; exec @ARGV' "dist/2110 Viewer.app/Contents/MacOS/ST2110Viewer" --render-screenshots "$PWD/dist/screenshots" -AppleLanguages "(de)" || echo "Bildschirmfotos nicht vollständig"
+          perl -e 'alarm 300; exec @ARGV' "dist/2110 Studio.app/Contents/MacOS/ST2110Viewer" --render-screenshots "$PWD/dist/screenshots" -AppleLanguages "(de)" || echo "Bildschirmfotos nicht vollständig"
           cat dist/screenshots/bericht.txt || true
           mkdir -p dist/screenshots/en
-          perl -e 'alarm 300; exec @ARGV' "dist/2110 Viewer.app/Contents/MacOS/ST2110Viewer" --render-screenshots "$PWD/dist/screenshots/en" -AppleLanguages "(en)" || echo "Englische Bildschirmfotos nicht vollständig"
+          perl -e 'alarm 300; exec @ARGV' "dist/2110 Studio.app/Contents/MacOS/ST2110Viewer" --render-screenshots "$PWD/dist/screenshots/en" -AppleLanguages "(en)" || echo "Englische Bildschirmfotos nicht vollständig"
           ls -la dist/screenshots dist/screenshots/en || true
       - name: Quellcode der Drittanbieter-Bibliotheken (LGPL)
         run: ./scripts/fetch-third-party-sources.sh
       - name: Bundle prüfen
         run: |
-          APP="dist/2110 Viewer.app"
+          APP="dist/2110 Studio.app"
           codesign -dv --verbose=2 "$APP" 2>&1 | head -12
           du -sh "$APP" dist/*.dmg
           if find "$APP" -type f \( -name "*.dylib" -o -perm -u+x \) -exec otool -L {} \; 2>/dev/null | grep -E "^[[:space:]]+/(opt|usr/local|Library/Frameworks)/"; then
@@ -86,7 +89,7 @@ jobs:
       - name: Artefakte hochladen
         uses: actions/upload-artifact@v4
         with:
-          name: 2110-Viewer-dmg
+          name: 2110-Studio-dmg
           path: |
             dist/*.dmg
             dist/*third-party-sources.tar.gz
@@ -95,7 +98,7 @@ jobs:
       - name: Bildschirmfotos hochladen
         uses: actions/upload-artifact@v4
         with:
-          name: 2110-Viewer-screenshots
+          name: 2110-Studio-screenshots
           path: dist/screenshots
           if-no-files-found: ignore
       - name: Release-Dateien vorbereiten
@@ -103,8 +106,10 @@ jobs:
         run: |
           V=$(cat VERSION)
           mkdir -p dist/release
-          cp "dist/2110-Viewer-$V.dmg" dist/release/2110-Viewer.dmg
-          cp "dist/2110-Viewer-$V.dmg" dist/*third-party-sources.tar.gz dist/license-audit-*.txt dist/release/
+          cp "dist/2110-Studio-$V.dmg" dist/release/2110-Studio.dmg
+          # Alter Name bleibt erhalten, damit bestehende Download-Links weiter funktionieren
+          cp "dist/2110-Studio-$V.dmg" dist/release/2110-Viewer.dmg
+          cp "dist/2110-Studio-$V.dmg" dist/*third-party-sources.tar.gz dist/license-audit-*.txt dist/release/
           echo "TAG=v$V" >> "$GITHUB_ENV"
       - name: Update-Feed für Sparkle
         if: startsWith(github.ref, 'refs/tags/v') || inputs.release
@@ -115,8 +120,8 @@ jobs:
             echo "::warning::Secret SPARKLE_PRIVATE_KEY fehlt, Release ohne Update-Feed"; exit 0
           fi
           V=$(cat VERSION)
-          B=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "dist/2110 Viewer.app/Contents/Info.plist")
-          ./scripts/make-appcast.sh "dist/release/2110-Viewer-$V.dmg" "$V" "$B" dist/release/appcast.xml
+          B=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "dist/2110 Studio.app/Contents/Info.plist")
+          ./scripts/make-appcast.sh "dist/release/2110-Studio-$V.dmg" "$V" "$B" dist/release/appcast.xml
           cat dist/release/appcast.xml
       - name: GitHub-Release veröffentlichen
         if: startsWith(github.ref, 'refs/tags/v') || inputs.release
@@ -124,10 +129,10 @@ jobs:
         with:
           tag_name: ${{ env.TAG }}
           target_commitish: ${{ github.sha }}
-          name: 2110 Viewer ${{ env.TAG }}
+          name: 2110 Studio ${{ env.TAG }}
           make_latest: true
           body: |
-            DMG öffnen, „2110 Viewer“ in „Programme“ ziehen. Ab Version 1.2 meldet die App neue Versionen selbst. Die App ist ad hoc signiert, nicht notarisiert: beim ersten Start einmal Systemeinstellungen › Datenschutz & Sicherheit › „Dennoch öffnen“.
+            DMG öffnen, „2110 Studio“ in „Programme“ ziehen. Ab Version 1.2 meldet die App neue Versionen selbst. Bis Version 1.2.8 hieß die App „2110 Viewer“; nach einem Update kann die App-Datei noch so heißen und lässt sich gefahrlos umbenennen. Die App ist ad hoc signiert, nicht notarisiert: beim ersten Start einmal Systemeinstellungen › Datenschutz & Sicherheit › „Dennoch öffnen“.
 
             Enthält GStreamer und weitere Bibliotheken (LGPL-2.1, BSD, MIT, zlib). Den vollständigen Quellcode dieser Bibliotheken enthält das Archiv *third-party-sources.tar.gz*, die Lizenzprüfberichte liegen bei.
           files: dist/release/*

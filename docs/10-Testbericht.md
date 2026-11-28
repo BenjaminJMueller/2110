@@ -3,7 +3,7 @@
 [English](en/test-report.md)
 
 **Datum:** 25. November 2026  
-**Ergebnis:** erfolgreich. 2110 Viewer empfängt ST 2110 vom Blackmagic 2110 IP Converter 3x3G und sendet ST 2110 an ihn; PTP und NMOS arbeiten mit dem Gerät zusammen.
+**Ergebnis:** erfolgreich. 2110 Studio empfängt ST 2110 vom Blackmagic 2110 IP Converter 3x3G und sendet ST 2110 an ihn; PTP und NMOS arbeiten mit dem Gerät zusammen.
 
 ## Aufbau
 
@@ -14,7 +14,7 @@
 | Mac | MacBook Pro 16″ (Mac16,7), Apple M4 Pro, 24 GB Arbeitsspeicher | macOS 26.2 (25C56) |
 | Netzwerkadapter am Mac | USB 10/100/1G/2.5G LAN (Realtek) | 2,5 Gbit/s ausgehandelt; IP 192.168.88.2/16 |
 | SDI-Quelle | am Eingang SDI 1 des 3x3G | 1080p25 und 1080p60, YCbCr 4:2:2, 10 Bit |
-| Software | 2110 Viewer 1.2.6/1.2.7 | Converters Setup zum Prüfen der Gerätewerte |
+| Software | 2110 Studio 1.2.6/1.2.7 (damals noch „2110 Viewer“) | Converters Setup zum Prüfen der Gerätewerte |
 
 Der 3x3G sendet nur über eine 10-Gbit/s-Verbindung; deshalb hängt er am Switch an einem 10GBASE-T-Modul.
 

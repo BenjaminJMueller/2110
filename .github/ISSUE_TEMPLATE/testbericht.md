@@ -13,6 +13,6 @@ labels: testbericht
 
 **Beobachtung:**
 
-**Diagnosebericht** (2110 Viewer › Diagnose › Bericht kopieren):
+**Diagnosebericht** (2110 Studio › Diagnose › Bericht kopieren):
 ```
 ```

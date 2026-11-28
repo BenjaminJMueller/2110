@@ -1,12 +1,12 @@
-<p align="center"><img src="packaging/icon/AppIcon-1024.png" width="128" alt="2110 Viewer icon"></p>
+<p align="center"><img src="packaging/icon/AppIcon-1024.png" width="128" alt="2110 Studio icon"></p>
 
-# 2110 Viewer
+# 2110 Studio
 
 **English** | [Deutsch](README.de.md)
 
-**Receive, send and analyze ST 2110 on the Mac.** Made for teaching. Currently in development.
+**Receive, send and analyze ST 2110 on the Mac.** Made for teaching. Currently in development. Up to version 1.2.8 the app was called “2110 Viewer”.
 
-**[Download DMG](https://github.com/BenjaminJMueller/2110/releases/latest/download/2110-Viewer.dmg)** (macOS 14 or later, Apple Silicon) | **[Website](https://benjaminjmueller.github.io/2110/en/)**
+**[Download DMG](https://github.com/BenjaminJMueller/2110/releases/latest/download/2110-Studio.dmg)** (macOS 14 or later, Apple Silicon) | **[Website](https://benjaminjmueller.github.io/2110/en/)**
 
 | Receive | Send | Analyze |
 |---|---|---|
@@ -21,9 +21,9 @@ The app follows the system language (English or German).
 
 ## Installation
 
-Open the DMG, drag **2110 Viewer** to **Applications** and launch it. GStreamer and all libraries are included in the app. Until the app is notarized (there is no Apple Developer account yet), choose *System Settings › Privacy & Security › Open Anyway* once on first launch. Details: [user guide](docs/en/user-guide.md).
+Open the DMG, drag **2110 Studio** to **Applications** and launch it. GStreamer and all libraries are included in the app. Until the app is notarized (there is no Apple Developer account yet), choose *System Settings › Privacy & Security › Open Anyway* once on first launch. Details: [user guide](docs/en/user-guide.md).
 
-The DMG is published under [Releases](https://github.com/BenjaminJMueller/2110/releases), together with the source package of the embedded libraries and the license reports. Builds in between are available as an artifact of every CI run (Actions › “Build und Tests” › *2110-Viewer-dmg*).
+The DMG is published under [Releases](https://github.com/BenjaminJMueller/2110/releases), together with the source package of the embedded libraries and the license reports. Builds in between are available as an artifact of every CI run (Actions › “Build und Tests” › *2110-Studio-dmg*).
 
 ## Documentation
 
@@ -62,7 +62,7 @@ site/              project website (GitHub Pages)
 ## Building
 
 ```bash
-./scripts/build-app.sh          # macOS with Xcode 26, produces dist/2110 Viewer.app and dist/2110-Viewer-<version>.dmg
+./scripts/build-app.sh          # macOS with Xcode 26, produces dist/2110 Studio.app and dist/2110-Studio-<version>.dmg
 make -C core && make -C core test   # core and tests (Linux, or macOS with pkg-config)
 ```
 

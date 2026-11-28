@@ -123,7 +123,7 @@ struct DiagnosticsView: View {
                 }
 
                 if !p.isDemo && p.isActive {
-                    section("Mitschnitt", info: "Speichert die empfangenen Pakete als pcapng im Ordner Filme › 2110-Viewer-Mitschnitte und öffnet sie in der Analyse. Die Zeitstempel stammen vom Programm; genaue ST-2110-21-Werte liefert nur ein Hardware-Mitschnitt.") {
+                    section("Mitschnitt", info: "Speichert die empfangenen Pakete als pcapng im Ordner Filme › 2110-Studio-Mitschnitte und öffnet sie in der Analyse. Die Zeitstempel stammen vom Programm; genaue ST-2110-21-Werte liefert nur ein Hardware-Mitschnitt.") {
                         if p.isRecording, let s = p.stats {
                             Label(tr(String(format: "Zeichnet auf: %.0f s, %llu Pakete", locale: .current, s.rec_seconds, s.rec_packets)), systemImage: "record.circle")
                                 .font(.callout.monospacedDigit()).foregroundStyle(.red)

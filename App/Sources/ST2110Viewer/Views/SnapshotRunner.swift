@@ -3,7 +3,7 @@ import ST2110Core
 import ST2110Kit
 import SwiftUI
 
-/// Bildschirmfoto- und Funktionsdurchlauf (`2110 Viewer --render-screenshots DIR`):
+/// Bildschirmfoto- und Funktionsdurchlauf (`2110 Studio --render-screenshots DIR`):
 /// spielt die wichtigsten Abläufe durch, speichert Fenster als PNG und
 /// schreibt einen Bericht. Läuft im macOS-CI; dient der Usability-Prüfung und
 /// der Webseite.
@@ -14,7 +14,7 @@ enum SnapshotRunner {
 
     static func run(model: AppModel, dir: URL) async {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        log("2110 Viewer \(model.appVersion), macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        log("2110 Studio \(model.appVersion), macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         await wait(2)
         if let w = mainWindow { w.setContentSize(NSSize(width: 1440, height: 900)); w.center() }
 
@@ -48,7 +48,7 @@ enum SnapshotRunner {
         // Senden (Unicast über Loopback, damit kein Netz nötig ist)
         let s = model.sender
         s.source = .bars
-        s.format = .p1080_25
+        s.format = .p720_25   // 1080p25 über Loopback überlastet den CI-Rechner (verspätete Pakete)
         s.audioChannels = 2
         s.videoAddress = "127.0.0.1"
         s.audioAddress = "127.0.0.1"
@@ -69,7 +69,7 @@ enum SnapshotRunner {
         if let m = s.message { log("Sender-Meldung: \(m)") }
 
         // Eigenen Strom empfangen
-        var src = SavedSource(name: "Eigener 2110-Viewer-Strom (Loopback)", origin: .sdp, videoSDP: s.videoSDP, audioSDP: s.audioSDP)
+        var src = SavedSource(name: "Eigener 2110-Studio-Strom (Loopback)", origin: .sdp, videoSDP: s.videoSDP, audioSDP: s.audioSDP)
         src.id = UUID()
         model.upsert(src)
         model.mode = .receive
@@ -119,19 +119,27 @@ enum SnapshotRunner {
         for _ in 0..<60 where model.analysis.entries.isEmpty || model.analysis.busyFile != nil { await wait(1) }
         s.stop()
         model.player.stop()
+        logAnalysis(model, "Analyse")
+
+        // Für die Webseite: idealer Beispielmitschnitt (scripts/make-demo-capture.py) statt der
+        // Loopback-Aufnahme, deren Zeitverhalten auf einem ausgelasteten CI-Rechner schwankt.
+        if let demo = ProcessInfo.processInfo.environment["ST2110_DEMO_CAPTURE"],
+           FileManager.default.fileExists(atPath: demo) {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(tr("Beispielmitschnitt.pcap"))
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.copyItem(at: URL(fileURLWithPath: demo), to: url)
+            for e in model.analysis.entries { model.analysis.remove(e.id) }
+            model.analysis.open(url)
+            for _ in 0..<120 where model.analysis.entries.isEmpty || model.analysis.busyFile != nil { await wait(1) }
+            logAnalysis(model, "Beispielmitschnitt")
+        }
+
         model.mode = .analyze
         await wait(1.5)
         shot("analysieren-dunkel")
         model.settings.appearance = 1
         await wait(0.8)
         shot("analysieren-hell")
-        if let r = model.analysis.selected?.report {
-            for st in r.streams {
-                log("Analyse: \(st.kindTitle) \(st.summary) \(st.destination), Pakete \(st.packets), verloren \(st.lost), Befunde: \(st.findings.map(\.text).joined(separator: " | "))")
-            }
-        } else {
-            log("Analyse: \(model.analysis.selected?.error ?? "kein Ergebnis")")
-        }
         if let key = model.analysis.selected?.report?.defaultSelection {
             model.analysis.selectedStream = key
             await wait(0.8)
@@ -149,6 +157,16 @@ enum SnapshotRunner {
         model.settings.appearance = 0
         try? report.write(to: dir.appendingPathComponent("bericht.txt"), atomically: true, encoding: .utf8)
         NSApp.terminate(nil)
+    }
+
+    private static func logAnalysis(_ model: AppModel, _ label: String) {
+        if let r = model.analysis.selected?.report {
+            for st in r.streams {
+                log("\(label): \(st.kindTitle) \(st.summary) \(st.destination), Pakete \(st.packets), verloren \(st.lost), Befunde: \(st.findings.map(\.text).joined(separator: " | "))")
+            }
+        } else {
+            log("\(label): \(model.analysis.selected?.error ?? "kein Ergebnis")")
+        }
     }
 
     /// Mittlere Helligkeit (0…1) eines Fensters bzw. Bildschirms laut Window Server.

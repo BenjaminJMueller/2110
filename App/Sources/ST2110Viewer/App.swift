@@ -31,7 +31,7 @@ struct ViewerApp: App {
     @State private var model = AppModel()
 
     var body: some Scene {
-        Window("2110 Viewer", id: "main") {
+        Window("2110 Studio", id: "main") {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 960, minHeight: 600)
@@ -39,7 +39,7 @@ struct ViewerApp: App {
         .defaultSize(width: 1400, height: 860)
         .commands { AppCommands(model: model) }
 
-        Window("Über 2110 Viewer", id: "about") {
+        Window("Über 2110 Studio", id: "about") {
             AboutView().environment(model)
         }
         .windowResizability(.contentSize)
@@ -67,7 +67,7 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("Über 2110 Viewer") { openWindow(id: "about") }
+            Button("Über 2110 Studio") { openWindow(id: "about") }
             Button("Nach Updates suchen …") { model.updates.checkNow() }
                 .disabled(!model.updates.available)
         }

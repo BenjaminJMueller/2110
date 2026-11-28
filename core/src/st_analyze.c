@@ -15,7 +15,7 @@
  *  - IGMP: Querier, Joins/Leaves je Gruppe
  *
  * Grenzen: Die Zeitmessung ist nur so genau wie die Zeitstempel des
- * Mitschnitts. Softwaremitschnitte (tcpdump, Wireshark, 2110 Viewer) streuen um
+ * Mitschnitts. Softwaremitschnitte (tcpdump, Wireshark, 2110 Studio) streuen um
  * Mikrosekunden bis Millisekunden; für eine belastbare Bewertung nach
  * ST 2110-21 sind Hardware-Zeitstempel (z. B. Capture-NIC, PTP-gesteuert) nötig.
  */
@@ -113,6 +113,8 @@ typedef struct {
     double f_first, f_last;
     uint32_t f_ts;
     int f_open;
+    int f_started;   /* schon ein Bild geöffnet? Das erste ist meist angeschnitten */
+    int f_skip;
     uint32_t f_pkts;
     int f_maxline, f_maxpix, f_interlace, f_marker;
     double *arr;            /* Ankunftszeiten der Pakete des aktuellen Bildes */
@@ -177,7 +179,7 @@ struct st_analysis {
     char format[32];
     int linktype;
     int ts_resolution_ns;
-    int software_capture;   /* Kommentar „2110 Viewer Software-Mitschnitt“ */
+    int software_capture;   /* Kommentar „2110 Studio Software-Mitschnitt“ */
     char comment[256];
 };
 
@@ -249,17 +251,20 @@ static void close_frame(st_analysis *a, stream *s, int final)
     if (!s->f_open || s->arr_n == 0) return;
     s->f_open = 0;
     if (final && !s->f_marker) return; /* unvollständiges letztes Bild am Mitschnittende */
+    if (s->f_maxline > 0 && s->f_marker) {
+        s->height = s->f_interlace ? s->f_maxline * 2 : s->f_maxline;
+        if (s->f_maxpix > s->width) s->width = s->f_maxpix;
+        s->interlaced = s->f_interlace;
+    }
+    /* Das erste Bild beginnt fast immer mitten im Bild (Mitschnittstart, Einordnung
+     * des Stroms nach 200 Paketen). Es zählt deshalb nicht in die Messung. */
+    if (s->f_skip) { s->f_skip = 0; return; }
     s->frames++;
     if (!s->f_marker) s->frames_no_marker++;
     uint32_t N = (uint32_t)s->arr_n;
     stat_add(&s->pkts_per_frame, N);
     double t_rel = s->f_first - a->t0;
     series_add(&s->s_pkts, t_rel, N);
-    if (s->f_maxline > 0 && s->f_marker) {
-        s->height = s->f_interlace ? s->f_maxline * 2 : s->f_maxline;
-        if (s->f_maxpix > s->width) s->width = s->f_maxpix;
-        s->interlaced = s->f_interlace;
-    }
     stat_add(&s->frame_dur_ms, (s->f_last - s->f_first) * 1000.0);
 
     uint32_t step = s->ts_step_mode ? s->ts_step_mode : mode_step(s);
@@ -320,6 +325,8 @@ static void handle_video(st_analysis *a, stream *s, double t, const uint8_t *pl,
     if (!s->f_open) {
         if (s->frames > 0) stat_add(&s->frame_ival_ms, (t - s->f_first) * 1000.0);
         s->f_open = 1;
+        s->f_skip = !s->f_started;
+        s->f_started = 1;
         s->f_ts = ts;
         s->f_first = t;
         s->f_maxline = s->f_maxpix = s->f_interlace = s->f_marker = 0;
@@ -762,7 +769,7 @@ static int read_pcapng(st_analysis *a, FILE *f, long fsize, st_progress_fn prog,
                     size_t cl = ol < sizeof a->comment - 1 ? ol : sizeof a->comment - 1;
                     memcpy(a->comment, buf + o + 4, cl);
                     a->comment[cl] = 0;
-                    if (strstr(a->comment, "2110 Viewer")) a->software_capture = 1;
+                    if (strstr(a->comment, "2110 Studio") || strstr(a->comment, "2110 Viewer")) a->software_capture = 1;  /* alter Name bis 1.2.8 */
                 }
                 o += 4 + ((ol + 3u) & ~3u);
             }
@@ -785,7 +792,7 @@ static int read_pcapng(st_analysis *a, FILE *f, long fsize, st_progress_fn prog,
                     uint8_t r = buf[o + 4];
                     tsres[nif] = (r & 0x80) ? pow(2.0, -(double)(r & 0x7f)) : pow(10.0, -(double)r);
                 }
-                if (code == 1 && ol > 0 && strstr((const char *)buf + o + 4, "2110 Viewer")) a->software_capture = 1;
+                if (code == 1 && ol > 0 && (strstr((const char *)buf + o + 4, "2110 Studio") || strstr((const char *)buf + o + 4, "2110 Viewer"))) a->software_capture = 1;
                 o += 4 + ((ol + 3u) & ~3u);
             }
             if (nif == 0) {

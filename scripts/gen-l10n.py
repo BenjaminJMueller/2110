@@ -29,9 +29,9 @@ write_strings(os.path.join(res, "en.lproj/Localizable.strings"), plain)
 write_strings(os.path.join(res, "de.lproj/Localizable.strings"), [(k, k) for k, _ in plain])
 
 usage_en = {
-    "NSLocalNetworkUsageDescription": "2110 Viewer looks for Blackmagic devices on the local network (NMOS) and receives their video and audio streams (multicast). Without this permission neither discovery nor reception is possible.",
-    "NSCameraUsageDescription": "2110 Viewer sends the camera picture to the network as an ST 2110 video stream when you choose a camera as the source for sending.",
-    "NSMicrophoneUsageDescription": "2110 Viewer sends the microphone sound as an ST 2110 audio stream when you choose a camera with sound as the source for sending.",
+    "NSLocalNetworkUsageDescription": "2110 Studio looks for Blackmagic devices on the local network (NMOS) and receives their video and audio streams (multicast). Without this permission neither discovery nor reception is possible.",
+    "NSCameraUsageDescription": "2110 Studio sends the camera picture to the network as an ST 2110 video stream when you choose a camera as the source for sending.",
+    "NSMicrophoneUsageDescription": "2110 Studio sends the microphone sound as an ST 2110 audio stream when you choose a camera with sound as the source for sending.",
     "CFBundleGetInfoString": "Made for teaching. Includes GStreamer (LGPL).",
     "NSHumanReadableCopyright": "Prof. Dr. Benjamin Müller, Ansbach University of Applied Sciences. Made for teaching.",
 }

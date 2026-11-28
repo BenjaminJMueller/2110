@@ -81,7 +81,7 @@ final class FileFeeder: MediaFeeder {
         stopFlag = false
         let t = Thread { [weak self] in self?.run(sender: sender, asset: asset) }
         t.qualityOfService = .userInteractive
-        t.name = "2110 Viewer Dateiwiedergabe"
+        t.name = "2110 Studio Dateiwiedergabe"
         thread = t
         t.start()
     }
@@ -153,8 +153,8 @@ final class CaptureFeeder: NSObject, MediaFeeder, AVCaptureVideoDataOutputSample
     let cameraID: String?
     let microphoneID: String?
     private let session = AVCaptureSession()
-    private let queue = DispatchQueue(label: "2110 Viewer Kamera", qos: .userInteractive)
-    private let audioQueue = DispatchQueue(label: "2110 Viewer Mikrofon", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "2110 Studio Kamera", qos: .userInteractive)
+    private let audioQueue = DispatchQueue(label: "2110 Studio Mikrofon", qos: .userInteractive)
     private weak var sender: CoreSender?
     private(set) var warning: String?
     var sourceName: String { AVCaptureDevice(uniqueID: cameraID ?? "")?.localizedName ?? "Kamera" }

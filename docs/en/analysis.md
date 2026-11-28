@@ -2,7 +2,7 @@
 
 [Deutsch](../08-Analyse.md)
 
-2110 Viewer analyzes pcap and pcapng files with ST 2110 traffic. The feature set is modeled on EBU LIST; the code is independent. The focus is troubleshooting, not playback.
+2110 Studio analyzes pcap and pcapng files with ST 2110 traffic. The feature set is modeled on EBU LIST; the code is independent. The focus is troubleshooting, not playback.
 
 ## Where does the capture come from?
 
@@ -10,7 +10,7 @@
 |---|---|---|
 | Hardware capture (capture NIC with PTP timestamps, mirror port + measurement device) | ns | all values, including ST 2110-21 |
 | Wireshark/tcpdump on a Mac or PC | µs, software | loss, formats, PTP, IGMP; timing values only approximate |
-| 2110 Viewer: Receive › Diagnostics › Record | software, ns resolution | as above; the file is marked as a software capture |
+| 2110 Studio: Receive › Diagnostics › Record | software, ns resolution | as above; the file is marked as a software capture |
 
 For picture reconstruction capture at least 1600 bytes per packet (snaplen).
 
@@ -34,7 +34,7 @@ SDP files can be passed in (`st2110-analyze --sdp`); in the app the source’s S
   Limits: `CMAX(N) = max(4, ⌊NPACKETS/(43200·RACTIVE·TFRAME)⌋)`, `CMAX(W) = max(16, ⌊NPACKETS/(21600·TFRAME)⌋)`.
 * VRX: from the first packet of a frame the receiver reads one packet every `TRS = TFRAME·RACTIVE/NPACKETS`.
   Limits: `VRX_FULL(N) = max(8, ⌊NPACKETS/(27000·TFRAME)⌋)`, `VRX_FULL(W) = max(720, ⌊NPACKETS/(300·TFRAME)⌋)`.
-  2110 Viewer aligns the VRX model to the first packet (TRO from the capture), not to the absolute frame time, because that would require a PTP-synchronized capture.
+  2110 Studio aligns the VRX model to the first packet (TRO from the capture), not to the absolute frame time, because that would require a PTP-synchronized capture.
 * `RACTIVE` = active lines / total lines (1080/1125, 720/750).
 
 ## Command line
