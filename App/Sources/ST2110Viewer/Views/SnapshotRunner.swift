@@ -48,7 +48,7 @@ enum SnapshotRunner {
         // Senden (Unicast über Loopback, damit kein Netz nötig ist)
         let s = model.sender
         s.source = .bars
-        s.format = .p720_25   // 1080p25 über Loopback überlastet den CI-Rechner (verspätete Pakete)
+        s.format = .p1080_25
         s.audioChannels = 2
         s.videoAddress = "127.0.0.1"
         s.audioAddress = "127.0.0.1"
@@ -57,14 +57,17 @@ enum SnapshotRunner {
         s.usePTP = false
         s.announceNMOS = true
         model.mode = .send
-        await s.start()
-        await wait(3)
+        // Bilder der Webseite: eingerichtet, kurz vor dem Start. Laufend zeigt die Seite auf
+        // dem virtuellen CI-Mac verspätete Pakete (Zeitgeber zu ungenau), das wäre irreführend.
         model.settings.appearance = 1
-        await wait(0.5)
+        await wait(1)
         shot("senden-hell")
         model.settings.appearance = 2
-        await wait(0.5)
+        await wait(0.8)
         shot("senden-dunkel")
+        await s.start()
+        await wait(3)
+        shot("senden-aktiv-dunkel")
         if let st = s.stats { log(String(format: "Sender: %llu Bilder, %.0f Mbit/s, verspätet %llu, Fehler %llu %@", st.frames_sent, st.video_mbps, st.late_packets, st.send_errors, cString(st.last_error))) }
         if let m = s.message { log("Sender-Meldung: \(m)") }
 
