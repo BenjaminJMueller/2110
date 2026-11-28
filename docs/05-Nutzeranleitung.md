@@ -1,4 +1,4 @@
-# 2110 Viewer – Kurzanleitung
+# 2110 Studio – Kurzanleitung
 
 [English](en/user-guide.md)
 
@@ -6,8 +6,8 @@ Für alle, die Bild und Ton von Blackmagic-ST-2110-Geräten am Mac sehen und hö
 
 ## Installieren (einmalig)
 
-1. `2110-Viewer-….dmg` doppelklicken.
-2. **2110 Viewer** auf **Programme** ziehen.
+1. `2110-Studio-….dmg` doppelklicken.
+2. **2110 Studio** auf **Programme** ziehen.
 3. Die App aus „Programme“ öffnen. Meldet macOS, die App könne nicht überprüft werden, unter **Systemeinstellungen › Datenschutz & Sicherheit** auf **„Dennoch öffnen“** klicken. Das ist nur beim ersten Mal nötig.
 4. Fragt macOS nach dem **lokalen Netzwerk**, bitte erlauben. Ohne diese Erlaubnis findet die App keine Geräte und empfängt nichts.
 
@@ -39,7 +39,7 @@ Monitor oder Beamer anschließen und in *Systemeinstellungen › Displays* „Er
 
 ## Senden
 
-Oben in der Symbolleiste **Senden** wählen (⌘2). Quelle wählen (Testbild, Lippensynchron-Test, Videodatei oder Kamera), Format und Audiokanäle einstellen, **Senden starten**. Unter „An ein Gerät senden“ lässt sich ein Blackmagic-Ausgang direkt verbinden; ansonsten den 2110-Viewer-Strom am Gerät auswählen. Details: [09-Senden](09-Senden.md).
+Oben in der Symbolleiste **Senden** wählen (⌘2). Quelle wählen (Testbild, Lippensynchron-Test, Videodatei oder Kamera), Format und Audiokanäle einstellen, **Senden starten**. Unter „An ein Gerät senden“ lässt sich ein Blackmagic-Ausgang direkt verbinden; ansonsten den 2110-Studio-Strom am Gerät auswählen. Details: [09-Senden](09-Senden.md).
 
 ## Analysieren
 

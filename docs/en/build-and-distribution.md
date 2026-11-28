@@ -18,7 +18,7 @@ Every push starts the workflow `.github/workflows/macos.yml`. It:
 2. downloads the official GStreamer packages on a macOS 26 runner and checks their SHA-256 checksums,
 3. runs the Swift unit tests,
 4. builds the app, embeds GStreamer, signs it ad hoc and runs the **self-test of the finished app** (`--selftest`: demo, loopback reception, lip sync, PTP helper),
-5. creates the DMG and provides it as the artifact “2110-Viewer-dmg” (Actions › run › Artifacts),
+5. creates the DMG and provides it as the artifact “2110-Studio-dmg” (Actions › run › Artifacts),
 6. takes screenshots in German and English.
 
 Note: macOS minutes count ten times against the Actions quota for private repositories. For public repositories they are free.
@@ -32,7 +32,7 @@ Requirements: Apple silicon, macOS 15 or later, **Xcode 26** (from the App Store
 ```bash
 git clone <repository> && cd 2110
 ./scripts/build-app.sh
-# Result: dist/2110 Viewer.app and dist/2110-Viewer-1.0.0.dmg
+# Result: dist/2110 Studio.app and dist/2110-Studio-1.0.0.dmg
 ```
 
 What the script does:

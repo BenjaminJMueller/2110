@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// „Über 2110 Viewer“: Herkunft, Version, Links.
+/// „Über 2110 Studio“: Herkunft, Version, Links.
 struct AboutView: View {
     @Environment(AppModel.self) private var model
 
@@ -12,7 +12,7 @@ struct AboutView: View {
                 .frame(width: 96, height: 96)
                 .accessibilityHidden(true)
             VStack(spacing: 2) {
-                Text("2110 Viewer").font(.system(size: 24, weight: .semibold, design: .rounded))
+                Text("2110 Studio").font(.system(size: 24, weight: .semibold, design: .rounded))
                 Text(tr("Version \(model.appVersion)")).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
             }
             VStack(spacing: 8) {

@@ -1,6 +1,6 @@
 // swift-tools-version:5.10
 //
-// 2110 Viewer – native macOS-App (SwiftUI) mit eingebettetem GStreamer.
+// 2110 Studio – native macOS-App (SwiftUI) mit eingebettetem GStreamer.
 //
 // GStreamer wird NICHT systemweit installiert. scripts/fetch-gstreamer.sh lädt
 // die offiziellen macOS-Pakete von gstreamer.freedesktop.org, prüft die

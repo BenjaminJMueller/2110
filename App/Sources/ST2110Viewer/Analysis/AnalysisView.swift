@@ -646,7 +646,7 @@ private struct MainChart: View {
                 }
             }
             .chartXAxisLabel("Zeit im Mitschnitt (s)")
-            .chartYAxisLabel(unit)
+            .chartYAxisLabel(tr(unit))
             .chartXAxis { AxisMarks { _ in AxisGridLine().foregroundStyle(Color.primary.opacity(0.08)); AxisValueLabel().font(.caption.monospacedDigit()) } }
             .chartYAxis { AxisMarks { _ in AxisGridLine().foregroundStyle(Color.primary.opacity(0.08)); AxisValueLabel().font(.caption.monospacedDigit()) } }
             .accessibilityLabel(tr("Diagramm \(unit) über die Zeit"))

@@ -123,7 +123,7 @@ struct ContentView: View {
 
     private var title: String {
         switch model.mode {
-        case .receive: return model.player.current?.name ?? "2110 Viewer"
+        case .receive: return model.player.current?.name ?? "2110 Studio"
         case .send: return model.sender.isSending ? "Sendet: \(model.sender.sourceTitle)" : "Senden"
         case .analyze: return model.analysis.selected?.url.lastPathComponent ?? "Analyse"
         }

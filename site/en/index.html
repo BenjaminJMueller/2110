@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>2110 Viewer</title>
+<title>2110 Studio</title>
 <meta name="description" content="Free Mac app for SMPTE ST 2110. Receive picture and sound, send signals, analyze captures.">
 <link rel="alternate" hreflang="en" href="./">
 <link rel="alternate" hreflang="de" href="../">
@@ -89,11 +89,12 @@ h2+.grid3,h2+.steps,h2+.gallery{margin-top:32px}
 .lang{font-size:14px;color:var(--sec);margin-left:20px}
 .links{display:flex;flex-wrap:wrap;gap:12px 28px;font-size:19px}
 .gallery img{display:block;width:100%;height:auto;border-radius:14px;box-shadow:var(--shadow)}
+.gallery img.sheet{box-shadow:none;border-radius:0;filter:drop-shadow(0 8px 24px rgba(0,0,0,.35))}
 </style>
 </head>
 <body>
 <header><div class="wrap">
-  <a class="logo" href="#"><img src="../assets/icon.svg" alt="">2110 Viewer</a>
+  <a class="logo" href="#"><img src="../assets/icon.svg" alt="">2110 Studio</a>
   <nav aria-label="Main navigation">
     <a href="#funktionen">Features</a><a href="#start">Get started</a><a href="#hardware">Hardware</a><a href="#open-source">Open source</a>
   </nav>
@@ -107,7 +108,7 @@ h2+.grid3,h2+.steps,h2+.gallery{margin-top:32px}
     <h1>ST 2110 on the Mac.</h1>
     <p class="lead">Receive picture and sound from Blackmagic 2110 devices on your Mac, send your own signals and analyze captures. Made for teaching.</p>
     <div class="actions">
-      <a class="btn primary" href="https://github.com/BenjaminJMueller/2110/releases/latest/download/2110-Viewer.dmg">Download DMG</a>
+      <a class="btn primary" href="https://github.com/BenjaminJMueller/2110/releases/latest/download/2110-Studio.dmg">Download DMG</a>
       <a class="btn" href="https://github.com/BenjaminJMueller/2110/blob/main/docs/en/user-guide.md">Quick guide</a>
     </div>
     <p class="note">Free for macOS 14 and later on Apple Silicon.</p>
@@ -175,7 +176,7 @@ h2+.grid3,h2+.steps,h2+.gallery{margin-top:32px}
     <figure><img src="../screenshots/en/empfangen-demo-dunkel.png" alt="Receiving a test pattern" loading="lazy"><figcaption>Receive</figcaption></figure>
     <figure><img src="../screenshots/en/analysieren-strom-dunkel.png" alt="Analyzing a capture" loading="lazy"><figcaption>Analyze</figcaption></figure>
     <figure><img src="../screenshots/en/senden-dunkel.png" alt="Sending a test signal" loading="lazy"><figcaption>Send</figcaption></figure>
-    <figure><img src="../screenshots/en/erklaerung-1-dunkel.png" alt="Introduction on first launch" loading="lazy"><figcaption>Introduction on first launch</figcaption></figure>
+    <figure><img class="sheet" src="../screenshots/en/erklaerung-1-dunkel.png" alt="Introduction on first launch" loading="lazy"><figcaption>Introduction on first launch</figcaption></figure>
   </div>
 </div></section>
 
@@ -214,7 +215,7 @@ h2+.grid3,h2+.steps,h2+.gallery{margin-top:32px}
 </main>
 
 <footer><div class="wrap">
-  <p>2110 Viewer. Free software under the MIT license.</p>
+  <p>2110 Studio. Free software under the MIT license.</p>
 </div></footer>
 <script>
 // Show screenshots only if they exist (they are made in macOS CI)

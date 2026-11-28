@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Erklärung beim ersten Start und jederzeit über „?“: wie ST 2110 funktioniert
-/// und wie 2110 Viewer damit arbeitet. Diagramme sind selbst gezeichnet; Bewegung
+/// und wie 2110 Studio damit arbeitet. Diagramme sind selbst gezeichnet; Bewegung
 /// zeigt den Paketfluss und entfällt bei „Bewegung reduzieren“.
 struct ExplainerView: View {
     @Environment(AppModel.self) private var model
@@ -152,7 +152,7 @@ private struct WelcomePage: View {
                 .shadow(color: .black.opacity(0.15), radius: 12, y: 6)
                 .accessibilityHidden(true)
             Headline(title: "Willkommen",
-                     lead: "2110 Viewer empfängt, sendet und analysiert ST 2110 auf dem Mac. Entstanden für die Lehre.")
+                     lead: "2110 Studio empfängt, sendet und analysiert ST 2110 auf dem Mac. Entstanden für die Lehre.")
             HStack(spacing: 16) {
                 Tile(icon: "play.rectangle.fill", title: "Empfangen", text: "Quellen im Netz ansehen und abhören")
                 Tile(icon: "dot.radiowaves.up.forward", title: "Senden", text: "Testbild, Video oder Kamera ins Netz senden")
@@ -200,7 +200,7 @@ private struct MulticastPage: View {
                 .init(id: "s", title: "Sender", subtitle: "Multicast", icon: "dot.radiowaves.up.forward", x: 0.08, y: 0.5),
                 .init(id: "sw", title: "Switch", subtitle: "IGMP", icon: "rectangle.connected.to.line.below", x: 0.42, y: 0.5),
                 .init(id: "r1", title: "Monitor", subtitle: "angemeldet", icon: "display", x: 0.86, y: 0.14),
-                .init(id: "r2", title: "2110 Viewer", subtitle: "angemeldet", icon: "laptopcomputer", x: 0.86, y: 0.5),
+                .init(id: "r2", title: "2110 Studio", subtitle: "angemeldet", icon: "laptopcomputer", x: 0.86, y: 0.5),
                 .init(id: "r3", title: "Recorder", subtitle: "nicht angemeldet", icon: "externaldrive", x: 0.86, y: 0.86),
             ], links: [
                 .init(from: "s", to: "sw", style: .accent, density: 8),
@@ -225,7 +225,7 @@ private struct PTPPage: View {
                 .init(id: "gm", title: "Grandmaster", subtitle: "PTP", icon: "clock", x: 0.5, y: 0.12),
                 .init(id: "c", title: "Converter", subtitle: "Follower", icon: "arrow.left.arrow.right.square", x: 0.16, y: 0.84),
                 .init(id: "sw", title: "Switch", subtitle: "", icon: "rectangle.connected.to.line.below", x: 0.5, y: 0.84),
-                .init(id: "m", title: "2110 Viewer", subtitle: "Follower", icon: "laptopcomputer", x: 0.84, y: 0.84),
+                .init(id: "m", title: "2110 Studio", subtitle: "Follower", icon: "laptopcomputer", x: 0.84, y: 0.84),
             ], links: [
                 .init(from: "gm", to: "c", style: .clock, density: 2),
                 .init(from: "gm", to: "sw", style: .clock, density: 2),
@@ -235,7 +235,7 @@ private struct PTPPage: View {
             TimestampStrip()
                 .frame(height: 86)
                 .accessibilityLabel("Zeitachse: Videobilder alle 20 Millisekunden und Audiopakete jede Millisekunde tragen Zeitstempel derselben Uhr")
-            Chips(items: [("ear", "2110 Viewer ist nur Follower, nie Master")])
+            Chips(items: [("ear", "2110 Studio ist nur Follower, nie Master")])
             Spacer(minLength: 0)
         }
     }
@@ -246,10 +246,10 @@ private struct NMOSPage: View {
         VStack(spacing: 24) {
             Spacer(minLength: 0)
             Headline(title: "NMOS",
-                     lead: "Über NMOS IS-04 machen Geräte ihre Ströme bekannt, per Registry oder direkt per mDNS. 2110 Viewer listet sie links unter „Im Netzwerk“.")
+                     lead: "Über NMOS IS-04 machen Geräte ihre Ströme bekannt, per Registry oder direkt per mDNS. 2110 Studio listet sie links unter „Im Netzwerk“.")
             FlowDiagram(nodes: [
                 .init(id: "c", title: "Converter", subtitle: "„SDI 1“", icon: "arrow.left.arrow.right.square", x: 0.16, y: 0.5),
-                .init(id: "e", title: "2110 Viewer", subtitle: "zeigt die Quelle an", icon: "laptopcomputer", x: 0.84, y: 0.5),
+                .init(id: "e", title: "2110 Studio", subtitle: "zeigt die Quelle an", icon: "laptopcomputer", x: 0.84, y: 0.5),
             ], links: [
                 .init(from: "c", to: "e", style: .accent, density: 3, label: "Ich sende „SDI 1“"),
             ])

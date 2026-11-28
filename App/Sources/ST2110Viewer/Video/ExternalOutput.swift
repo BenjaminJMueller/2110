@@ -122,7 +122,7 @@ final class ExternalOutput {
         // über der Menüleiste des Ausgabebildschirms, auf allen Spaces
         w.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 1)
         w.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        w.title = "2110 Viewer – Ausgabe"
+        w.title = "2110 Studio – Ausgabe"
         // Gleicher Aufbau wie das Bild im Hauptfenster (SwiftUI um eine MTKView);
         // eine nackte MTKView als contentView blieb auf manchen Macs schwarz.
         let host = NSHostingView(rootView: OutputContent(renderer: r))

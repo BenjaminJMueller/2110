@@ -220,7 +220,7 @@ private struct AboutTab: View {
             }
             LabeledContent("macOS", value: ProcessInfo.processInfo.operatingSystemVersionString)
             Section("Lizenzen") {
-                LicenseLink(name: "2110 Viewer", license: "MIT", url: "https://github.com/BenjaminJMueller/2110/blob/main/LICENSE")
+                LicenseLink(name: "2110 Studio", license: "MIT", url: "https://github.com/BenjaminJMueller/2110/blob/main/LICENSE")
                 LicenseLink(name: "GStreamer 1.28", license: "LGPL-2.1", url: "https://gstreamer.freedesktop.org/documentation/frequently-asked-questions/licensing.html")
                 LicenseLink(name: "GLib", license: "LGPL-2.1", url: "https://gitlab.gnome.org/GNOME/glib/-/blob/main/COPYING")
                 LicenseLink(name: "ORC", license: "BSD", url: "https://gitlab.freedesktop.org/gstreamer/orc/-/blob/main/COPYING")
@@ -237,7 +237,7 @@ private struct AboutTab: View {
                 }
             }
             HStack {
-                Button("Über 2110 Viewer") { openWindow(id: "about") }
+                Button("Über 2110 Studio") { openWindow(id: "about") }
                 Button("Einführung erneut anzeigen") { model.showOnboarding = true }
             }
         }

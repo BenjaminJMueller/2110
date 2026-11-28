@@ -90,7 +90,7 @@ struct SendView: View {
                     HStack {
                         Label("Dieser Mac", systemImage: "laptopcomputer").font(.callout)
                         Spacer()
-                        if model.player.isActive, model.player.current?.name == "Eigener 2110-Viewer-Strom" {
+                        if model.player.isActive, model.player.current?.name == "Eigener 2110-Studio-Strom" {
                             Button("Empfang stoppen") { model.player.stop() }
                                 .controlSize(.small)
                         } else {
@@ -117,7 +117,7 @@ struct SendView: View {
                     if model.discovery.destinations.isEmpty {
                         HStack(spacing: 4) {
                             Text("Keine NMOS-Empfänger gefunden").font(.caption).foregroundStyle(.secondary)
-                            InfoButton(text: "Ohne NMOS den Strom am Blackmagic-Gerät im LCD-Menü unter „Outputs“ oder in Converters Setup wählen, sobald 2110 Viewer sendet. Alternativ die SDP-Datei weitergeben.")
+                            InfoButton(text: "Ohne NMOS den Strom am Blackmagic-Gerät im LCD-Menü unter „Outputs“ oder in Converters Setup wählen, sobald 2110 Studio sendet. Alternativ die SDP-Datei weitergeben.")
                         }
                     }
                 }
@@ -162,10 +162,10 @@ struct SendView: View {
                 s.source = .file(u)
             }
         }
-        .confirmationDialog("Gerät mit 2110 Viewer verbinden?", isPresented: Binding(get: { confirmTarget != nil }, set: { if !$0 { confirmTarget = nil } }), presenting: confirmTarget) { d in
+        .confirmationDialog("Gerät mit 2110 Studio verbinden?", isPresented: Binding(get: { confirmTarget != nil }, set: { if !$0 { confirmTarget = nil } }), presenting: confirmTarget) { d in
             Button("Verbinden") { Task { await s.connect(d, client: model.discovery.client) } }
         } message: { d in
-            Text(tr("„\(d.deviceLabel) – \(d.title)“ gibt danach den 2110-Viewer-Strom aus. Das ändert das Routing des Geräts für alle (IS-05)."))
+            Text(tr("„\(d.deviceLabel) – \(d.title)“ gibt danach den 2110-Studio-Strom aus. Das ändert das Routing des Geräts für alle (IS-05)."))
         }
         .onAppear {
             if s.videoAddress.isEmpty { s.suggestAddresses(range: model.settings.multicastRange, interface: chosenInterface) }

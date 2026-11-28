@@ -48,10 +48,10 @@ cat > "$OUT" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
   <channel>
-    <title>2110 Viewer</title>
+    <title>2110 Studio</title>
     <link>https://github.com/$REPO</link>
     <item>
-      <title>2110 Viewer $VERSION</title>
+      <title>2110 Studio $VERSION</title>
       <pubDate>$DATE</pubDate>
       <sparkle:version>$BUILD</sparkle:version>
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>

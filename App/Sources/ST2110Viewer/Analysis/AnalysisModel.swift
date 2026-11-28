@@ -232,7 +232,7 @@ final class AnalysisModel {
         let sdps = [model.player.current?.videoSDP, model.player.current?.audioSDP].compactMap { $0 }
         let name = (model.player.current?.name ?? "Empfang")
         liveTask = Task { [weak self] in
-            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("2110-Viewer-Live", isDirectory: true)
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("2110-Studio-Live", isDirectory: true)
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             var n = 0
             while let self, self.liveRunning, model.player.isActive, !Task.isCancelled {

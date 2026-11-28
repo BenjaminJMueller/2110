@@ -10,9 +10,9 @@
 		<string>en</string>
 	</array>
 	<key>CFBundleDisplayName</key>
-	<string>2110 Viewer</string>
+	<string>2110 Studio</string>
 	<key>CFBundleName</key>
-	<string>2110 Viewer</string>
+	<string>2110 Studio</string>
 	<key>CFBundleExecutable</key>
 	<string>ST2110Viewer</string>
 	<key>CFBundleIdentifier</key>
@@ -48,11 +48,11 @@
 	<key>SUScheduledCheckInterval</key>
 	<integer>86400</integer>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>2110 Viewer sucht Blackmagic-Geräte im lokalen Netzwerk (NMOS) und empfängt deren Video- und Audioströme (Multicast). Ohne diese Erlaubnis sind weder Geräteerkennung noch Empfang möglich.</string>
+	<string>2110 Studio sucht Blackmagic-Geräte im lokalen Netzwerk (NMOS) und empfängt deren Video- und Audioströme (Multicast). Ohne diese Erlaubnis sind weder Geräteerkennung noch Empfang möglich.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>2110 Viewer sendet das Kamerabild als ST-2110-Videostrom ins Netz, wenn Sie beim Senden eine Kamera als Quelle wählen.</string>
+	<string>2110 Studio sendet das Kamerabild als ST-2110-Videostrom ins Netz, wenn Sie beim Senden eine Kamera als Quelle wählen.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>2110 Viewer sendet den Mikrofonton als ST-2110-Audiostrom, wenn Sie beim Senden eine Kamera mit Ton als Quelle wählen.</string>
+	<string>2110 Studio sendet den Mikrofonton als ST-2110-Audiostrom, wenn Sie beim Senden eine Kamera mit Ton als Quelle wählen.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_nmos-node._tcp</string>
