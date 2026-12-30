@@ -17,6 +17,8 @@ struct PlayerView: View {
             ZStack {
                 Color.black
                 VideoSurface(renderer: model.player.renderer)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { model.toggleFullScreen() }
                 if SnapshotRunner.outputDir != nil { SnapshotVideo() }
                 VideoOverlay()
                 if model.isFullScreen && controlsVisible {
@@ -52,6 +54,7 @@ struct PlayerView: View {
             return .handled
         }
         .onAppear { focused = true }
+        .onChange(of: model.isFullScreen) { _, _ in controlsVisible = true; revealControls() }
     }
 
     private func revealControls() {
@@ -60,7 +63,9 @@ struct PlayerView: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
-            if !Task.isCancelled { withAnimation(.easeIn(duration: 0.3)) { controlsVisible = false } }
+            guard !Task.isCancelled, model.isFullScreen else { return }
+            withAnimation(.easeIn(duration: 0.3)) { controlsVisible = false }
+            NSCursor.setHiddenUntilMouseMoves(true)
         }
     }
 }
@@ -169,7 +174,10 @@ private struct VideoOverlay: View {
         if p.current == nil {
             return "Geräte im Netzwerk erscheinen links in der Seitenleiste. Sie können auch eine SDP-Datei in das Fenster ziehen."
         }
-        return p.hints.first.map { $0.detail }
+        // Steht derselbe Hinweis schon mit Schaltfläche unter dem Bild, hier nicht wiederholen
+        let bannerBelow = !model.isFullScreen && p.isActive && (p.hints.first?.severity ?? .info) >= .warning
+            && model.deviceNotice == nil && p.formatProblem == nil && p.mediaWarnings.isEmpty
+        return bannerBelow ? nil : p.hints.first?.detail
     }
 }
 
@@ -184,15 +192,16 @@ private struct HintBanner: View {
         let warnings = (p.formatProblem.map { [$0] } ?? []) + p.mediaWarnings
         if let n = model.deviceNotice {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityHidden(true)
+                StatusIcon(kind: model.deviceNoticeResolved ? .ok : .note, size: 13).accessibilityHidden(true)
                 Text(tr(n)).font(.callout).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button { model.deviceNotice = nil } label: { Image(systemName: "xmark") }
                     .buttonStyle(.borderless)
                     .help("Hinweis schließen")
+                    .accessibilityLabel("Hinweis schließen")
             }
             .padding(10)
-            .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background((model.deviceNoticeResolved ? Color.green : Color.orange).opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         } else if p.isActive, let h = p.hints.first(where: { $0.id == "nmos-disabled" }) {
             // Häufigste Ursache im ersten Hardwaretest: Sender am Gerät aus. Direkt einschalten lassen.
             HStack(alignment: .top, spacing: 10) {
@@ -229,11 +238,11 @@ private struct HintBanner: View {
         } else if let h = p.hints.first, h.severity >= .warning, p.isActive {
             banner(icon: h.severity == .error ? "xmark.octagon.fill" : "exclamationmark.triangle.fill",
                    color: h.severity == .error ? .red : .orange,
-                   title: h.title, text: h.detail)
+                   title: h.title, text: h.detail, network: h.id.hasPrefix("if-"))
         }
     }
 
-    private func banner(icon: String, color: Color, title: String, text: String) -> some View {
+    private func banner(icon: String, color: Color, title: String, text: String, network: Bool = false) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon).foregroundStyle(color).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
@@ -241,12 +250,15 @@ private struct HintBanner: View {
                 Text(tr(text)).font(.callout).foregroundStyle(.secondary).lineLimit(3)
             }
             Spacer()
-            Button("Diagnose") { model.inspectorShown = true }
-                .controlSize(.small)
+            if network { OpenSettingsButton(title: "Schnittstelle wählen …", tab: .network).controlSize(.small) }
+            if !model.inspectorShown {
+                Button("Diagnose") { model.inspectorShown = true }
+                    .controlSize(.small)
+            }
         }
         .padding(10)
         .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
 

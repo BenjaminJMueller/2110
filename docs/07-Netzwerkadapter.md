@@ -36,7 +36,7 @@ Mit einem **Switch** dazwischen sind auch 5G-Adapter denkbar: Der Switch spricht
 
 1. Adapter anschließen; er erscheint in Systemeinstellungen › Netzwerk, z. B. als „Thunderbolt-Ethernet“.
 2. IP-Adresse im Netz der Blackmagic-Geräte: per DHCP (die Geräte sind ab Werk auf DHCP) oder manuell im selben Subnetz.
-3. In 2110 Studio unter Erweitert › Netzwerk erscheint der Adapter mit Name, Adresse und Geschwindigkeit. „Automatisch“ wählt ihn, sobald er im Netz des Senders liegt.
+3. In 2110 Studio unter Einstellungen › Netzwerk erscheint der Adapter mit Name, Adresse und Geschwindigkeit. „Automatisch“ wählt ihn, sobald er im Netz des Senders liegt.
 
 ## Quellen
 

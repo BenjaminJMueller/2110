@@ -31,6 +31,16 @@ enum SnapshotRunner {
         }
         model.finishOnboarding()
 
+        // Leerer Zustand und Einstellungen
+        model.settings.appearance = 1
+        await wait(0.8)
+        shot("empfangen-leer-hell")
+        model.mode = .analyze
+        await wait(0.8)
+        shot("analysieren-leer-hell")
+        model.mode = .receive
+        await shotSettings(model)
+
         // Empfang: Demo
         for (ap, name) in [(2, "dunkel"), (1, "hell")] {
             model.settings.appearance = ap
@@ -86,6 +96,11 @@ enum SnapshotRunner {
         } else {
             log("Empfang: keine Statistik")
         }
+        model.inspectorShown = true
+        await wait(1.5)
+        shot("empfangen-diagnose-dunkel")
+        model.inspectorShown = false
+        await wait(0.5)
 
         // Bild im Fenster, im Vollbild und auf der Bildschirmausgabe: wirklich sichtbar?
         if let w = mainWindow {
@@ -223,6 +238,25 @@ enum SnapshotRunner {
     private static func log(_ s: String) {
         report += s + "\n"
         print(s)
+    }
+
+    /// Einstellungen in einem eigenen Fenster aufnehmen, ein Bild je Bereich.
+    private static func shotSettings(_ model: AppModel) async {
+        let before = UserDefaults.standard.string(forKey: SettingsTab.key)
+        let w = NSWindow(contentViewController: NSHostingController(rootView: AdvancedSettingsView().environment(model)))
+        w.isReleasedWhenClosed = false
+        w.title = tr("Einstellungen")
+        w.center()
+        w.makeKeyAndOrderFront(nil)
+        for t in [SettingsTab.general, .network, .sync, .audio, .nmos, .about] {
+            UserDefaults.standard.set(t.rawValue, forKey: SettingsTab.key)
+            await wait(0.8)
+            save(w, "einstellungen-\(t.rawValue)-hell")
+        }
+        w.close()
+        UserDefaults.standard.set(before, forKey: SettingsTab.key)
+        mainWindow?.makeKeyAndOrderFront(nil)
+        await wait(0.4)
     }
 
     private static func shot(_ name: String) {

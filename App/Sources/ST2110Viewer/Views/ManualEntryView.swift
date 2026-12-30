@@ -103,11 +103,12 @@ struct ManualEntryView: View {
     }
 
     private func build() {
+        problem = nil
         let ranges = AddressRange.parseList(model.settings.multicastRange) ?? []
         func checkAddr(_ s: String, _ label: String) -> Bool {
             guard let ip = IPv4(s) else { problem = "\(label): „\(s)“ ist keine gültige IPv4-Adresse."; return false }
             if ip.isMulticast, !ranges.isEmpty, !ranges.contains(where: { $0.contains(ip) }) {
-                problem = "\(label): \(s) liegt außerhalb des eingestellten Multicast-Bereichs (\(model.settings.multicastRange)). Bereich unter „Erweitert“ anpassen, falls gewollt."
+                problem = "\(label): \(s) liegt außerhalb des eingestellten Multicast-Bereichs (\(model.settings.multicastRange)). Bereich unter „Einstellungen“ anpassen, falls gewollt."
                 return false
             }
             return true

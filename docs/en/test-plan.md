@@ -28,7 +28,7 @@ Goal: verification with **real Blackmagic hardware**. Please report every row wi
 | I2 | Drag the app to Applications, open it, “Open Anyway” if needed | app starts, introduction appears |
 | I3 | Local Network prompt | appears; no further prompt after “Allow” |
 | I4 | Demo mode | color bars, flash + tick every second, “Demo without network” visible, level about −6 dBFS |
-| I5 | Help › Getting Started, Advanced › About | GStreamer 1.28.8 “(included in the app)”, no missing components |
+| I5 | Help › Getting Started, Settings › About | GStreamer 1.28.8 “(included in the app)”, no missing components |
 | I6 | Set the system language to English and German in turn (System Settings › General › Language & Region) | app appears completely in that language |
 
 ## 2 Discovery and formats
@@ -37,7 +37,7 @@ Goal: verification with **real Blackmagic hardware**. Please report every row wi
 |---|---|---|
 | T1 | Mac on the switch, open the app, wait 30 s | 3x3G inputs appear under “On the Network” (mDNS). Record labels, format and number of audio senders. |
 | T1b | If nothing appears: add the device by address | appears; tell us: is mDNS blocked on the network? |
-| T1c | With a registry (if available): enter it under Advanced › Registry | sources also via the registry |
+| T1c | With a registry (if available): enter it under Settings › Registry | sources also via the registry |
 | T2 | Select source SDI 1 with **1080p25** | picture + sound; Diagnostics: 1920×1080, 25.000 fps; record the audio channel count and the **measured packet time**; attach the report |
 | T3 | Step through channels (⌘]), single channel, custom pair, change the output device (e.g. USB headphones) | the right channel is audible each time (put different content on the source’s channels, e.g. a voice saying “channel 3”) |
 | T4 | **1080p50** | smooth picture; after 10 min Diagnostics: video packet loss (%)? Dropped frames? Attach the report |
@@ -84,7 +84,7 @@ Goal: verification with **real Blackmagic hardware**. Please report every row wi
 | R2 | **Sender restart:** switch the 3x3G off and on | “Signal lost”, then picture and sound return automatically, in lip sync (repeat S3) |
 | R3 | **Link interruption:** unplug the Mac’s network cable for 10 s and plug it back in | message, automatic reconnect |
 | R4 | Unplug the SDI cable at the 3x3G | understandable message, resumes after plugging back in |
-| R5 | **Wrong interface** (Advanced › choose Wi-Fi) | note “Possibly the wrong network interface” or “Wi-Fi selected” with a suggestion |
+| R5 | **Wrong interface** (Settings › choose Wi-Fi) | note “Possibly the wrong network interface” or “Wi-Fi selected” with a suggestion |
 | R6 | **No multicast:** turn off the IGMP querier on the switch or use a wrong group | “No data received” + list of possible causes (marked as suspected) |
 | R7 | **High load:** run a CPU-heavy app during 1080p50, resize the window, full screen, open Diagnostics | interface stays responsive; record loss |
 | R8 | Deny Local Network in System Settings, restart the app | understandable message or note; works again after allowing |

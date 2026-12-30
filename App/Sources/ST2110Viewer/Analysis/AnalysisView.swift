@@ -7,9 +7,9 @@ import UniformTypeIdentifiers
 /// Links Mitschnitte und Ströme, rechts der Bericht in Karten.
 struct AnalysisView: View {
     @Environment(AppModel.self) private var model
-    @State private var importing = false
 
     var body: some View {
+        @Bindable var model = model
         let a = model.analysis
         Group {
             if let busy = a.busyFile {
@@ -30,21 +30,21 @@ struct AnalysisView: View {
                     ContentUnavailableView("Analyse nicht möglich", systemImage: "exclamationmark.triangle", description: Text(tr(e.error ?? "")))
                 }
             } else {
-                AnalysisEmptyView(importing: $importing)
+                AnalysisEmptyView(importing: $model.showCaptureImporter)
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
-            for u in urls where ["pcap", "pcapng", "cap"].contains(u.pathExtension.lowercased()) { model.analysis.open(u) }
+            model.openFiles(urls)
             return true
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [UTType(filenameExtension: "pcap") ?? .data, UTType(filenameExtension: "pcapng") ?? .data, .data]) { r in
+        .fileImporter(isPresented: $model.showCaptureImporter, allowedContentTypes: [UTType(filenameExtension: "pcap") ?? .data, UTType(filenameExtension: "pcapng") ?? .data, .data]) { r in
             if case .success(let u) = r { model.analysis.open(u) }
         }
         .toolbar {
             ToolbarItemGroup {
                 LiveSourceMenu(compact: true)
-                Button { importing = true } label: { Label("Mitschnitt öffnen", systemImage: "doc.badge.plus") }
-                    .help("Mitschnitt öffnen (pcap, pcapng)")
+                Button { model.showCaptureImporter = true } label: { Label("Mitschnitt öffnen", systemImage: "doc.badge.plus") }
+                    .help("Mitschnitt öffnen: pcap, pcapng (⇧⌘O)")
             }
         }
     }
@@ -296,7 +296,7 @@ private struct OverviewRow: View {
                     }
                     .frame(minWidth: 64, alignment: .trailing)
                 }
-                Circle().fill(missing ? Color.secondary.opacity(0.4) : levelColor(level)).frame(width: 8, height: 8)
+                StatusIcon(kind: StatusKind(level: level, missing: missing), size: 14)
                     .padding(.leading, 6)
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
             }
@@ -306,7 +306,8 @@ private struct OverviewRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .accessibilityLabel(tr(title + ", " + subtitle))
+        .accessibilityLabel(tr(title) + ", " + tr(subtitle))
+        .accessibilityValue(tr(missing ? "Kein Empfang" : level >= 2 ? "Fehler" : level == 1 ? "Hinweise" : "In Ordnung"))
     }
 }
 
@@ -328,7 +329,7 @@ private func networkSummary(_ r: AnalysisReport) -> String {
     return ptp + ", " + igmp
 }
 
-private func networkLevel(_ r: AnalysisReport) -> Int {
+func networkLevel(_ r: AnalysisReport) -> Int {
     if r.ptp.contains(where: { $0.masters > 1 }) { return 2 }
     return r.ptp.isEmpty || r.igmp.queries == 0 ? 1 : 0
 }
@@ -402,6 +403,7 @@ private struct Metric: Identifiable {
     let series: AnalysisReport.Series?
     let unit: String
     var limits: [(String, Double)] = []
+    var warn = false
 }
 
 private struct StreamDetail: View {
@@ -438,6 +440,20 @@ private struct StreamDetail: View {
 
             FactsBar(facts: facts)
 
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Befunde").font(.headline)
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(s.findings, id: \.self) { FindingRow(finding: $0) }
+                    if let anc = s.anc, !anc.did_sdid.isEmpty {
+                        Text(tr("DID/SDID: " + anc.did_sdid.map { String(format: "%02X/%02X (%d)", locale: .current, $0.did, $0.sdid, $0.count) }.joined(separator: ", ")))
+                            .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardBackground()
+            }
+
             if !ms.isEmpty, let current {
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
@@ -457,20 +473,6 @@ private struct StreamDetail: View {
                     .frame(height: 240)
                     .padding(16)
                 }
-                .cardBackground()
-            }
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Befunde").font(.headline)
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(s.findings, id: \.self) { FindingRow(finding: $0) }
-                    if let anc = s.anc, !anc.did_sdid.isEmpty {
-                        Text(tr("DID/SDID: " + anc.did_sdid.map { String(format: "%02X/%02X (%d)", locale: .current, $0.did, $0.sdid, $0.count) }.joined(separator: ", ")))
-                            .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                    }
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .cardBackground()
             }
         }
@@ -505,13 +507,20 @@ private struct StreamDetail: View {
     private var metrics: [Metric] {
         let s = stream
         if let v = s.video {
+            // Grenzen ohne Wert (Bildrate unbekannt) nicht als Linie bei 0 zeichnen
+            func limit(_ name: String, _ key: String) -> (String, Double)? {
+                guard let x = v.limits[key].flatMap({ $0 }), x > 0 else { return nil }
+                return (name, x)
+            }
+            let cinst = [limit("Narrow", "cmax_narrow"), limit("Wide", "cmax_wide")].compactMap { $0 }
+            let vrx = [limit("Narrow", "vrx_narrow")].compactMap { $0 }
             return [
                 Metric(id: "cinst", title: "Cinst", info: "Wie viele Pakete sich im Modell-Netzpuffer stauen, je Bild (ST 2110-21). Unter der Linie „Narrow“ ist der Sender so gleichmäßig, wie es empfindliche Empfänger erwarten.",
                        value: String(format: "max. %.0f", locale: .current, v.cinst.max), series: v.series["cinst"], unit: "Pakete",
-                       limits: [("Narrow", v.limits["cmax_narrow"].flatMap { $0 } ?? 0), ("Wide", v.limits["cmax_wide"].flatMap { $0 } ?? 0)]),
+                       limits: cinst, warn: cinst.last.map { v.cinst.max > $0.1 } ?? false),
                 Metric(id: "vrx", title: "VRX", info: "Füllstand eines gedachten Empfängerpuffers, der ab dem ersten Paket eines Bildes gleichmäßig liest. Hohe Werte bedeuten Bursts.",
                        value: String(format: "max. %.0f", locale: .current, v.vrx.max), series: v.series["vrx"], unit: "Pakete",
-                       limits: [("Narrow", v.limits["vrx_narrow"].flatMap { $0 } ?? 0)]),
+                       limits: vrx),
                 Metric(id: "packets_per_frame", title: "Pakete je Bild", info: "Schwankungen deuten auf Verluste oder Formatwechsel hin.",
                        value: String(format: "%.0f", locale: .current, v.packets_per_frame.avg), series: v.series["packets_per_frame"], unit: "Pakete"),
                 Metric(id: "rtp_latency_ms", title: "RTP-Latenz", info: "Abstand zwischen Ankunft des ersten Pakets und der Bildzeit im RTP-Zeitstempel. Aussagekräftig, wenn der aufzeichnende Rechner PTP-synchron war.",
@@ -547,6 +556,7 @@ private struct MetricTab: View {
                     InfoButton(text: metric.info)
                 }
                 Text(tr(metric.value)).font(.system(size: 16, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(metric.warn ? Color.orange : Color.primary)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 if let s = metric.series {
                     Sparkline(values: s.v.compactMap { $0 }, color: selected ? .accentColor : .secondary).frame(height: 20)
@@ -658,17 +668,19 @@ private struct MainChart: View {
 
 private struct IATHistogram: View {
     let bins: [Int]
-    private let labels = ["<1", "<2", "<5", "<10", "<20", "<50", "<100", "<200", "<500", "<1k", "<2k", "<5k", "<10k", "<20k", "<50k", "mehr"]
+    private let labels = ["<1", "<2", "<5", "<10", "<20", "<50", "<100", "<200", "<500", "<1k", "<2k", "<5k", "<10k", "<20k", "<50k", tr("mehr")]
 
     var body: some View {
         Chart {
             ForEach(Array(bins.enumerated()), id: \.offset) { i, n in
                 BarMark(x: .value("µs", labels[min(i, labels.count - 1)]), y: .value("Pakete", n))
-                    .foregroundStyle(Color.secondary.opacity(0.7))
+                    .foregroundStyle(Color.accentColor)
             }
         }
-        .chartXAxis { AxisMarks { _ in AxisValueLabel().font(.system(size: 8)) } }
-        .chartYAxis(.hidden)
+        .chartXAxisLabel("Paketabstand (µs)")
+        .chartYAxisLabel(tr("Pakete"))
+        .chartXAxis { AxisMarks { _ in AxisValueLabel().font(.caption2) } }
+        .chartYAxis { AxisMarks { _ in AxisGridLine().foregroundStyle(Color.primary.opacity(0.08)); AxisValueLabel().font(.caption.monospacedDigit()) } }
         .accessibilityLabel("Verteilung der Paketabstände in Mikrosekunden")
     }
 }

@@ -85,7 +85,7 @@ Das Skript signiert dann mit Hardened Runtime und Zeitstempel, reicht das DMG zu
 
 ## 4.5 Updates (Sparkle)
 
-Die App sucht einmal täglich nach neuen Versionen (abschaltbar unter *Erweitert › Info*) und installiert sie auf Wunsch selbst. Dafür ist [Sparkle](https://sparkle-project.org) 2.10.1 eingebettet (MIT).
+Die App sucht einmal täglich nach neuen Versionen (abschaltbar unter *Einstellungen › Allgemein*) und installiert sie auf Wunsch selbst. Dafür ist [Sparkle](https://sparkle-project.org) 2.10.1 eingebettet (MIT).
 
 - Die Versionsliste `appcast.xml` hängt am jeweils neuesten GitHub-Release; die App liest sie über `releases/latest/download/appcast.xml`.
 - Jedes DMG ist mit einem EdDSA-Schlüssel (Ed25519) signiert. Den öffentlichen Teil enthält die App (`packaging/sparkle-public-key.txt`), sie installiert nur Updates mit passender Signatur. Das ersetzt bei der Ad-hoc-Signatur die fehlende Developer ID.

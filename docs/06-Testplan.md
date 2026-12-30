@@ -28,7 +28,7 @@ Ziel: Nachweis mit **echter Blackmagic-Hardware**. Bitte jede Zeile mit Ergebnis
 | I2 | App nach „Programme“ ziehen, öffnen, ggf. „Dennoch öffnen“ | App startet, Einführung erscheint |
 | I3 | Abfrage „Lokales Netzwerk“ | erscheint, nach „Erlauben“ keine weitere Abfrage |
 | I4 | Demo-Modus | Farbbalken, Laufbalken, Blitz + Tick je Sekunde, „Demo ohne Netzwerk“ sichtbar, Pegel ca. −6 dBFS |
-| I5 | Hilfe › Kurzanleitung, Erweitert › Info | GStreamer 1.28.8 „(in der App enthalten)“, keine fehlenden Komponenten |
+| I5 | Hilfe › Kurzanleitung, Einstellungen › Info | GStreamer 1.28.8 „(in der App enthalten)“, keine fehlenden Komponenten |
 
 ## 2 Erkennung und Formate
 
@@ -36,7 +36,7 @@ Ziel: Nachweis mit **echter Blackmagic-Hardware**. Bitte jede Zeile mit Ergebnis
 |---|---|---|
 | T1 | Mac am Switch, App öffnen, 30 s warten | 3x3G-Eingänge erscheinen unter „Im Netzwerk“ (mDNS). Bezeichnungen, Format und Zahl der Audiosender notieren. |
 | T1b | Falls nichts erscheint: Gerät per Adresse hinzufügen | erscheint; Hinweis an uns: mDNS im Netz blockiert? |
-| T1c | Mit Registry (falls vorhanden): Erweitert › Registry eintragen | Quellen auch über Registry |
+| T1c | Mit Registry (falls vorhanden): Einstellungen › Registry eintragen | Quellen auch über Registry |
 | T2 | Quelle SDI 1 mit **1080p25** auswählen | Bild + Ton; Diagnose: 1920×1080, 25,000 B/s, Audio-Kanalzahl und **Paketzeit (gemessen)** notieren; Bericht anhängen |
 | T3 | Kanäle durchschalten (⌘]), Einzelkanal, freies Paar, Ausgabegerät wechseln (z. B. USB-Kopfhörer) | jeweils richtiger Kanal hörbar (am Quellgerät Kanäle unterschiedlich belegen, z. B. Ansage „Kanal 3“) |
 | T4 | **1080p50** | Bild flüssig; nach 10 min Diagnose: Paketverluste Video (%)? Verworfene Bilder? Bericht anhängen |
@@ -83,7 +83,7 @@ Ziel: Nachweis mit **echter Blackmagic-Hardware**. Bitte jede Zeile mit Ergebnis
 | R2 | **Senderneustart:** 3x3G aus- und einschalten | „Signal unterbrochen“, danach automatisch wieder Bild und Ton, lippensynchron (S3 wiederholen) |
 | R3 | **Verbindungsunterbrechung:** Netzwerkkabel am Mac 10 s ziehen und wieder stecken | Meldung, automatische Neuverbindung |
 | R4 | SDI-Kabel am 3x3G ziehen | verständliche Meldung, Wiederaufnahme nach Einstecken |
-| R5 | **Falsche Schnittstelle** (Erweitert › WLAN wählen) | Hinweis „Möglicherweise falsche Netzwerkschnittstelle“ bzw. „WLAN ausgewählt“ mit Vorschlag |
+| R5 | **Falsche Schnittstelle** (Einstellungen › WLAN wählen) | Hinweis „Möglicherweise falsche Netzwerkschnittstelle“ bzw. „WLAN ausgewählt“ mit Vorschlag |
 | R6 | **Kein Multicast:** IGMP-Querier am Switch abschalten oder falsche Gruppe | „Keine Daten empfangen“ + Liste möglicher Ursachen (als vermutet gekennzeichnet) |
 | R7 | **Hohe Last:** während 1080p50 eine CPU-intensive App laufen lassen, Fenster vergrößern, Vollbild, Diagnose öffnen | Oberfläche reagiert; Verluste notieren |
 | R8 | Lokales Netzwerk in den Systemeinstellungen verbieten, App neu starten | Meldung/Hinweis verständlich; nach Erlauben funktioniert es wieder |
