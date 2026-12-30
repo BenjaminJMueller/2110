@@ -63,6 +63,10 @@ struct st_sender {
     uint16_t vseq, aseq;
     uint32_t vseq_ext;
     uint32_t ssrc_v, ssrc_a;
+
+    /* Fehlersimulation (atomar) */
+    gint loss_ppm;
+    gint audio_offset_ms;
 };
 
 /* ------------------------------------------------------------------ */
@@ -209,6 +213,23 @@ static void tx(st_sender *s, int fd, const uint8_t *p, size_t n)
     pthread_mutex_unlock(&s->slock);
 }
 
+void st_sender_set_faults(st_sender *s, double loss_percent, int audio_offset_ms)
+{
+    if (loss_percent < 0) loss_percent = 0;
+    if (loss_percent > 100) loss_percent = 100;
+    g_atomic_int_set(&s->loss_ppm, (gint)lround(loss_percent * 10000));
+    g_atomic_int_set(&s->audio_offset_ms, audio_offset_ms);
+}
+
+/* Entscheidet je Paket, ob es ausgelassen wird (xorshift32, je Thread ein Zustand). */
+static int drop_packet(st_sender *s, uint32_t *rng)
+{
+    gint ppm = g_atomic_int_get(&s->loss_ppm);
+    if (ppm <= 0) return 0;
+    *rng ^= *rng << 13; *rng ^= *rng >> 17; *rng ^= *rng << 5;
+    return *rng % 1000000u < (uint32_t)ppm;
+}
+
 /* ------------------------------------------------------------------ */
 /* Bildformate                                                        */
 
@@ -250,6 +271,14 @@ static void make_bars(st_sender *s, uint8_t *f)
     /* Graustufen unten (10 Bit Rampe in 16 Stufen) */
     for (int i = 0; i < 16; i++)
         fill_rect(s, f, i * W / 16, H * 3 / 4, W / 16 + 2, H / 12, 64 + i * 876 / 15, 512, 512);
+}
+
+/* Laufbalken im Testbild: ein Durchlauf je Sekunde */
+static void draw_bar(st_sender *s, uint64_t t)
+{
+    int W = s->cfg.width, H = s->cfg.height, bw = W / 30, y = H * 2 / 3 + H / 40, h = H / 20;
+    fill_rect(s, s->send_buf, 0, y, W, h, 64, 512, 512);
+    fill_rect(s, s->send_buf, (int)((t % NS) * (uint64_t)(W - bw) / NS), y, bw, h, 940, 512, 512);
 }
 
 static int convert_into(st_sender *s, uint8_t *dst, st_src_format fmt, const uint8_t *p0, int s0,
@@ -364,7 +393,9 @@ static void *video_thread(void *arg)
     int total_lines = H == 1080 ? 1125 : H == 720 ? 750 : H + H / 24;
     uint64_t active_ns = frame_ns * (uint64_t)H / (uint64_t)total_lines;
     uint64_t tro = frame_ns * 43 / (uint64_t)total_lines;  /* TRO_DEFAULT (ST 2110-21) für progressiv */
-    size_t npk = (size_t)H * (size_t)s->segs_per_line;
+    int fields = c->interlaced ? 2 : 1;
+    size_t npk = (size_t)(H / fields) * (size_t)s->segs_per_line;   /* je Halbbild bzw. Bild */
+    uint32_t rng = s->ssrc_v | 1;
     uint8_t pkt[1500];
     uint64_t t = (media_now(s) / frame_ns + 2) * frame_ns;
 
@@ -392,64 +423,69 @@ static void *video_thread(void *arg)
             }
         }
         pthread_mutex_unlock(&s->vlock);
-        uint64_t fnum = t / frame_ns;
-        int fps_int = (int)((uint64_t)c->fps_num / (uint64_t)c->fps_den);
         if (!from_source) {
             memcpy(s->send_buf, s->frame_base, s->frame_bytes);
             int W = c->width;
-            int in_sec = (int)((t % NS) / frame_ns);
             if (c->pattern == ST_PATTERN_SYNC) {
                 if (t % NS < frame_ns) fill_rect(s, s->send_buf, W / 2 - W / 10, H / 2 - W / 10, W / 5, W / 5, 940, 512, 512);
             } else {
-                int bar = fps_int > 0 ? (in_sec % fps_int) * (W - W / 30) / fps_int : 0;
-                fill_rect(s, s->send_buf, bar, H * 2 / 3 + H / 40, W / 30, H / 20, 940, 512, 512);
+                draw_bar(s, t);
             }
         }
-        uint32_t rtp_ts = (uint32_t)st_ns_to_ticks(t, 90000);
-        /* Pakete gleichmäßig über die aktive Zeit verteilen (Narrow Linear) */
-        size_t i = 0;
-        for (int line = 0; line < H && !s->stop; line++) {
-            const uint8_t *row = s->send_buf + (size_t)line * s->line_bytes;
-            for (int seg = 0; seg < s->segs_per_line; seg++, i++) {
-                size_t off_b = (size_t)seg * MAX_PAYLOAD;
-                size_t len = s->line_bytes - off_b < MAX_PAYLOAD ? s->line_bytes - off_b : MAX_PAYLOAD;
-                uint64_t target = t + tro + active_ns * i / npk;
-                if (media_now(s) < target) wait_until(s, target);
-                uint64_t sent_at = media_now(s);
-                if (sent_at > target + 200000) {
-                    pthread_mutex_lock(&s->slock);
-                    s->st.late_packets++;
-                    double l = (double)(sent_at - target) / 1000.0;
-                    if (l > s->st.max_late_us) s->st.max_late_us = l;
-                    pthread_mutex_unlock(&s->slock);
+        /* Pakete gleichmäßig über die aktive Zeit verteilen (Narrow Linear).
+         * Bei Zeilensprung nacheinander die geraden und ungeraden Zeilen, jedes
+         * Halbbild mit eigenem Zeitstempel und Marker (ST 2110-20). */
+        uint64_t dropped = 0;
+        for (int field = 0; field < fields && !s->stop; field++) {
+            uint64_t tf = t + (uint64_t)field * frame_ns / 2;
+            if (field == 1 && !from_source && c->pattern == ST_PATTERN_BARS) draw_bar(s, tf);
+            uint32_t rtp_ts = (uint32_t)st_ns_to_ticks(tf, 90000);
+            size_t i = 0;
+            for (int line = field; line < H && !s->stop; line += fields) {
+                const uint8_t *row = s->send_buf + (size_t)line * s->line_bytes;
+                int wire = line / fields;
+                for (int seg = 0; seg < s->segs_per_line; seg++, i++) {
+                    size_t off_b = (size_t)seg * MAX_PAYLOAD;
+                    size_t len = s->line_bytes - off_b < MAX_PAYLOAD ? s->line_bytes - off_b : MAX_PAYLOAD;
+                    uint64_t target = tf + tro + active_ns * i / npk / (uint64_t)fields;
+                    if (media_now(s) < target) wait_until(s, target);
+                    uint64_t sent_at = media_now(s);
+                    if (sent_at > target + 200000) {
+                        pthread_mutex_lock(&s->slock);
+                        s->st.late_packets++;
+                        double l = (double)(sent_at - target) / 1000.0;
+                        if (l > s->st.max_late_us) s->st.max_late_us = l;
+                        pthread_mutex_unlock(&s->slock);
+                    }
+                    int marker = (i == npk - 1);
+                    s->vseq_ext++;
+                    uint16_t seq = (uint16_t)s->vseq_ext;
+                    uint16_t esn = (uint16_t)(s->vseq_ext >> 16);
+                    pkt[0] = 0x80;
+                    pkt[1] = (uint8_t)((marker ? 0x80 : 0) | (c->video_pt & 0x7f));
+                    pkt[2] = (uint8_t)(seq >> 8); pkt[3] = (uint8_t)seq;
+                    pkt[4] = (uint8_t)(rtp_ts >> 24); pkt[5] = (uint8_t)(rtp_ts >> 16);
+                    pkt[6] = (uint8_t)(rtp_ts >> 8); pkt[7] = (uint8_t)rtp_ts;
+                    pkt[8] = (uint8_t)(s->ssrc_v >> 24); pkt[9] = (uint8_t)(s->ssrc_v >> 16);
+                    pkt[10] = (uint8_t)(s->ssrc_v >> 8); pkt[11] = (uint8_t)s->ssrc_v;
+                    pkt[12] = (uint8_t)(esn >> 8); pkt[13] = (uint8_t)esn;
+                    int px_off = (int)(off_b / 5 * 2);
+                    pkt[14] = (uint8_t)(len >> 8); pkt[15] = (uint8_t)len;
+                    pkt[16] = (uint8_t)(field << 7 | ((wire >> 8) & 0x7f)); pkt[17] = (uint8_t)wire;
+                    pkt[18] = (uint8_t)((px_off >> 8) & 0x7f); pkt[19] = (uint8_t)px_off; /* C=0 */
+                    if (drop_packet(s, &rng)) { dropped++; continue; }
+                    memcpy(pkt + 20, row + off_b, len);
+                    tx(s, s->vfd, pkt, 20 + len);
+                    s->vbytes += 20 + len;
                 }
-                int marker = (i == npk - 1);
-                s->vseq_ext++;
-                uint16_t seq = (uint16_t)s->vseq_ext;
-                uint16_t esn = (uint16_t)(s->vseq_ext >> 16);
-                pkt[0] = 0x80;
-                pkt[1] = (uint8_t)((marker ? 0x80 : 0) | (c->video_pt & 0x7f));
-                pkt[2] = (uint8_t)(seq >> 8); pkt[3] = (uint8_t)seq;
-                pkt[4] = (uint8_t)(rtp_ts >> 24); pkt[5] = (uint8_t)(rtp_ts >> 16);
-                pkt[6] = (uint8_t)(rtp_ts >> 8); pkt[7] = (uint8_t)rtp_ts;
-                pkt[8] = (uint8_t)(s->ssrc_v >> 24); pkt[9] = (uint8_t)(s->ssrc_v >> 16);
-                pkt[10] = (uint8_t)(s->ssrc_v >> 8); pkt[11] = (uint8_t)s->ssrc_v;
-                pkt[12] = (uint8_t)(esn >> 8); pkt[13] = (uint8_t)esn;
-                int px_off = (int)(off_b / 5 * 2);
-                pkt[14] = (uint8_t)(len >> 8); pkt[15] = (uint8_t)len;
-                pkt[16] = (uint8_t)((line >> 8) & 0x7f); pkt[17] = (uint8_t)line;   /* F=0 */
-                pkt[18] = (uint8_t)((px_off >> 8) & 0x7f); pkt[19] = (uint8_t)px_off; /* C=0 */
-                memcpy(pkt + 20, row + off_b, len);
-                tx(s, s->vfd, pkt, 20 + len);
-                s->vbytes += 20 + len;
             }
         }
         pthread_mutex_lock(&s->slock);
         s->st.frames_sent++;
-        s->st.video_packets += npk;
+        s->st.video_packets += npk * (size_t)fields - dropped;
+        s->st.dropped_video += dropped;
         if (repeated) s->st.frames_repeated++;
         pthread_mutex_unlock(&s->slock);
-        (void)fnum;
         t += frame_ns;
     }
     return NULL;
@@ -470,13 +506,14 @@ static void *audio_thread(void *arg)
     uint64_t t = (media_now(s) / pt_ns + 2) * pt_ns;
     double phase = 0;
     int started = 0;
+    uint32_t rng = s->ssrc_a | 1;
 
     while (!s->stop) {
         wait_until_spin(s, t + 50000, 0); /* Audio: schlafen genügt (Paketzeit ≥ 125 µs) */
         if (s->stop) break;
         uint64_t now = media_now(s);
         if (now > t + 100 * pt_ns) { t = (now / pt_ns + 1) * pt_ns; continue; }
-        uint32_t ts = (uint32_t)st_ns_to_ticks(t, 48000);
+        uint32_t ts = (uint32_t)st_ns_to_ticks(t, 48000) + (uint32_t)(g_atomic_int_get(&s->audio_offset_ms) * 48);
         int64_t now_us = mono_ns() / 1000;
         pthread_mutex_lock(&s->alock);
         int from_source = s->last_audio_push_us && now_us - s->last_audio_push_us < 500000;
@@ -530,9 +567,11 @@ static void *audio_thread(void *arg)
         pkt[4] = (uint8_t)(ts >> 24); pkt[5] = (uint8_t)(ts >> 16); pkt[6] = (uint8_t)(ts >> 8); pkt[7] = (uint8_t)ts;
         pkt[8] = (uint8_t)(s->ssrc_a >> 24); pkt[9] = (uint8_t)(s->ssrc_a >> 16);
         pkt[10] = (uint8_t)(s->ssrc_a >> 8); pkt[11] = (uint8_t)s->ssrc_a;
-        tx(s, s->afd, pkt, (size_t)(p - pkt));
+        int dropped = drop_packet(s, &rng);
+        if (!dropped) tx(s, s->afd, pkt, (size_t)(p - pkt));
         pthread_mutex_lock(&s->slock);
-        s->st.audio_packets++;
+        if (dropped) s->st.dropped_audio++;
+        else s->st.audio_packets++;
         s->st.audio_fill_ms = (double)fill / 48.0;
         pthread_mutex_unlock(&s->slock);
         t += pt_ns;
@@ -548,7 +587,7 @@ st_sender *st_sender_new(const st_sender_config *cfg, char *err, size_t len)
     st_sender_config c = *cfg;
     if (!c.has_video && !c.has_audio) { snprintf(err, len, "Weder Video noch Audio gewählt."); return NULL; }
     if (c.has_video) {
-        if (c.width <= 0 || c.height <= 0 || c.width % 2 || c.fps_num <= 0 || c.fps_den <= 0) {
+        if (c.width <= 0 || c.height <= 0 || c.width % 2 || c.fps_num <= 0 || c.fps_den <= 0 || (c.interlaced && c.height % 2)) {
             snprintf(err, len, "Ungültiges Videoformat.");
             return NULL;
         }
@@ -679,10 +718,10 @@ int st_sender_sdp(st_sender *s, int video, char *out, size_t len)
                      "v=0\r\no=- %u 0 IN IP4 %s\r\ns=%s Video\r\nt=0 0\r\n"
                      "m=video %d RTP/AVP %d\r\n%s%s"
                      "a=rtpmap:%d raw/90000\r\n"
-                     "a=fmtp:%d sampling=YCbCr-4:2:2; width=%d; height=%d; exactframerate=%s; depth=10; TCS=SDR; colorimetry=BT709; PM=2110GPM; SSN=ST2110-20:2017; TP=2110TPNL; \r\n"
+                     "a=fmtp:%d sampling=YCbCr-4:2:2; width=%d; height=%d; exactframerate=%s; depth=10; TCS=SDR; colorimetry=BT709; PM=2110GPM; SSN=ST2110-20:2017; TP=2110TPNL; %s\r\n"
                      "a=ts-refclk:%s\r\na=mediaclk:direct=0\r\n",
                      sess, src, c->session_name[0] ? c->session_name : "2110 Studio", c->video_port, c->video_pt, conn, filt,
-                     c->video_pt, c->video_pt, c->width, c->height, fps, refclk);
+                     c->video_pt, c->video_pt, c->width, c->height, fps, c->interlaced ? "interlace; " : "", refclk);
     } else {
         n = snprintf(out, len,
                      "v=0\r\no=- %u 0 IN IP4 %s\r\ns=%s Audio\r\nt=0 0\r\n"

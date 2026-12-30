@@ -384,11 +384,6 @@ st_support st_check_media(const st_sdp_media *m, char *msg, size_t len)
             SAY(ST_SUPPORT_NO, "Bittiefe %d wird nicht unterstützt (nur 8 und 10 Bit bei YCbCr 4:2:2).", m->depth);
             return res;
         }
-        if (m->interlaced || m->segmented) {
-            SAY(ST_SUPPORT_NO, "%s wird in dieser Version nicht unterstützt (der verwendete GStreamer-Depayloader kann keine Halbbilder). Abhilfe: Am SDI-Quellgerät ein progressives Format einstellen, z. B. 1080p25 oder 1080p50 – der 2110 IP Converter 3x3G übernimmt das Videoformat des SDI-Eingangs.",
-                m->segmented ? "Segmentierte Vollbilder (PsF)" : "Zeilensprung (interlaced, z. B. 1080i50)");
-            return res;
-        }
         if (m->fps_num <= 0) {
             SAY(ST_SUPPORT_WARNING, "Die SDP nennt keine Bildrate (exactframerate). Die Bildrate wird aus den Zeitstempeln ermittelt.");
         }
@@ -398,10 +393,18 @@ st_support st_check_media(const st_sdp_media *m, char *msg, size_t len)
             SAY(ST_SUPPORT_WARNING, "Farbraum „%s“ wird wie BT.709 dargestellt. Für die Bildbeurteilung ist die Darstellung dann nicht farbverbindlich.", m->colorimetry);
         if (m->tcs[0] && strcasecmp(m->tcs, "SDR") != 0)
             SAY(ST_SUPPORT_WARNING, "Übertragungskennlinie „%s“ (HDR) wird wie SDR dargestellt.", m->tcs);
-        int target = m->width == 1920 && m->height == 1080 && (is_fps(m, 25, 1) || is_fps(m, 50, 1));
+        if (m->interlaced && m->height % 2 != 0) {
+            SAY(ST_SUPPORT_NO, "Zeilensprung mit ungerader Zeilenzahl %d wird nicht unterstützt.", m->height);
+            return res;
+        }
+        int target = m->width == 1920 && m->height == 1080 && !m->interlaced && !m->segmented && (is_fps(m, 25, 1) || is_fps(m, 50, 1));
         if (!target && res == ST_SUPPORT_OK) {
-            SAY(ST_SUPPORT_WARNING, "Format %d×%d mit %.2f B/s gehört nicht zu den geprüften Zielformaten (1080p25/1080p50). Der Empfang sollte funktionieren, ist aber nicht abgenommen.",
-                m->width, m->height, m->fps_den ? (double)m->fps_num / m->fps_den : 0.0);
+            if (m->interlaced && !m->segmented)
+                SAY(ST_SUPPORT_WARNING, "Zeilensprung (%d×%di%.4g). Die Halbbilder werden für die Anzeige in Vollbilder umgerechnet; geprüft mit synthetischem Signal, nicht mit Hardware.",
+                    m->width, m->height, m->fps_den ? 2.0 * m->fps_num / m->fps_den : 0.0);
+            else
+                SAY(ST_SUPPORT_WARNING, "Format %d×%d mit %.2f B/s gehört nicht zu den geprüften Zielformaten (1080p25/1080p50). Der Empfang sollte funktionieren, ist aber nicht abgenommen.",
+                    m->width, m->height, m->fps_den ? (double)m->fps_num / m->fps_den : 0.0);
         }
         return res;
     }
@@ -434,7 +437,8 @@ st_support st_check_media(const st_sdp_media *m, char *msg, size_t len)
     }
 
     if (m->kind == ST_MEDIA_DATA) {
-        SAY(ST_SUPPORT_NO, "Dieser Strom enthält Zusatzdaten (z. B. ST 2110-40 Ancillary) und wird nicht wiedergegeben.");
+        if (strcasecmp(m->encoding, "smpte291") != 0)
+            SAY(ST_SUPPORT_NO, "Datenformat „%s“ wird nicht unterstützt (nur Zusatzdaten nach ST 2110-40, smpte291).", m->encoding[0] ? m->encoding : "(leer)");
         return res;
     }
     SAY(ST_SUPPORT_NO, "Unbekannter Medientyp.");

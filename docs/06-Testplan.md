@@ -40,7 +40,8 @@ Ziel: Nachweis mit **echter Blackmagic-Hardware**. Bitte jede Zeile mit Ergebnis
 | T2 | Quelle SDI 1 mit **1080p25** auswählen | Bild + Ton; Diagnose: 1920×1080, 25,000 B/s, Audio-Kanalzahl und **Paketzeit (gemessen)** notieren; Bericht anhängen |
 | T3 | Kanäle durchschalten (⌘]), Einzelkanal, freies Paar, Ausgabegerät wechseln (z. B. USB-Kopfhörer) | jeweils richtiger Kanal hörbar (am Quellgerät Kanäle unterschiedlich belegen, z. B. Ansage „Kanal 3“) |
 | T4 | **1080p50** | Bild flüssig; nach 10 min Diagnose: Paketverluste Video (%)? Verworfene Bilder? Bericht anhängen |
-| T5 | Quellgerät auf **1080i50** stellen | Meldung „Zeilensprung … nicht unterstützt“ mit Abhilfe |
+| T5 | Quellgerät auf **1080i50** stellen | Bild ohne Kammeffekt an bewegten Kanten; Diagnose: 1920×1080i, 25,000 B/s. Bericht anhängen |
+| T5b | Quellgerät mit eingebettetem Timecode, Untertiteln oder AFD | Timecode in der Leiste, Inhalte unter Diagnose › Zusatzdaten |
 | T6 | Format während der Wiedergabe von 1080p25 auf 1080p50 umstellen | App lädt über NMOS die neue SDP (Ereignis „Sender hat Parameter geändert“) und spielt weiter; bei SDP-Quelle: Formatmeldung |
 | T7 | SDP-Datei: aus NMOS-URL (z. B. Browser: `http://<3x3G>/x-nmos/…`) oder Converters Setup speichern, ins Fenster ziehen; getrennte Video- und Audio-SDP zuordnen | Quelle spielbar, nach Neustart der App wieder vorhanden |
 | T8 | Manuelle Eingabe (Experte) mit Adressen aus Converters Setup › 2110 | spielbar |

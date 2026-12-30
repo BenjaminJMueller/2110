@@ -21,6 +21,7 @@ struct PlayerView: View {
                     .onTapGesture(count: 2) { model.toggleFullScreen() }
                 if SnapshotRunner.outputDir != nil { SnapshotVideo() }
                 VideoOverlay()
+                if model.settings.showCaptions, let t = model.player.anc?.subtitle { CaptionOverlay(text: t) }
                 if model.isFullScreen && controlsVisible {
                     VStack {
                         Spacer()
@@ -31,6 +32,9 @@ struct PlayerView: View {
                 }
             }
             .onContinuousHover { _ in revealControls() }
+            if !model.isFullScreen && !model.settings.scopes.isEmpty && model.player.showsVideo {
+                VideoscopesView()
+            }
             if !model.isFullScreen {
                 VStack(spacing: 8) {
                     ControlBar()
@@ -67,6 +71,32 @@ struct PlayerView: View {
             withAnimation(.easeIn(duration: 0.3)) { controlsVisible = false }
             NSCursor.setHiddenUntilMouseMoves(true)
         }
+    }
+}
+
+/// Untertitel aus den Zusatzdaten, wie im Fernsehgerät unten im Bild.
+private struct CaptionOverlay: View {
+    let text: String
+
+    var body: some View {
+        GeometryReader { g in
+            let picture = min(g.size.height, g.size.width * 9 / 16)
+            VStack {
+                Spacer()
+                Text(verbatim: text)
+                    .font(.system(size: max(13, picture * 0.045), weight: .medium))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, picture * 0.02)
+                    .padding(.vertical, picture * 0.01)
+                    .background(Color.black.opacity(0.75))
+                    .padding(.bottom, (g.size.height - picture) / 2 + picture * 0.07)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(tr("Untertitel: \(text)"))
     }
 }
 

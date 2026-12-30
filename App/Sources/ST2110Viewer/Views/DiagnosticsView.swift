@@ -102,6 +102,35 @@ struct DiagnosticsView: View {
                         }
                     }
                 }
+                if p.data != nil || p.anc != nil {
+                    section("Zusatzdaten", info: "Daten nach ST 2110-40, die neben Bild und Ton laufen, etwa Timecode, Untertitel und das Bildformat (AFD).") {
+                        if let d = p.data { row("Ziel", "\(d.destination):\(d.port)") }
+                        if let s = p.stats, !p.isDemo {
+                            row("Pakete", s.d_packets.formatted())
+                            row("Verloren", s.d_lost.formatted() + lossPct(s.d_lost, s.d_packets))
+                        }
+                        if let a = p.anc {
+                            if let t = a.timecode { row("Timecode (\(a.timecodeKind))", t) }
+                            if a.timecodeJumps > 0 { row("Timecode-Sprünge", a.timecodeJumps.formatted()) }
+                            if let f = a.afd { row("Bildformat", f) }
+                            if a.captions != nil { row("Untertitel", a.captionKind) }
+                            if a.teletext != nil { row("Teletext", a.teletextPage > 0 ? "Seite " + String(a.teletextPage, radix: 16) : "–") }
+                            if let t = a.subtitle {
+                                Text(verbatim: t).font(.callout).textSelection(.enabled)
+                                    .padding(8)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Color(nsColor: .quaternarySystemFill), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            }
+                            if a.checksumErrors > 0 { row("Prüfsummenfehler", a.checksumErrors.formatted()) }
+                            if !a.items.isEmpty {
+                                Divider()
+                                ForEach(a.items) { i in row(i.name, i.code) }
+                            }
+                        } else {
+                            Text("Noch keine Zusatzdaten empfangen.").font(.callout).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 if let s = p.stats, !p.isDemo {
                     section("Synchronisation", info: syncExplanation(s.sync_active)) {
                         row("Modus", String(cString: st_sync_mode_name(s.sync_active)))

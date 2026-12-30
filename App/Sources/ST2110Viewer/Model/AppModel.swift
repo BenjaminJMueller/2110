@@ -52,6 +52,7 @@ final class AppModel {
     var showImporter = false
     var showMediaImporter = false
     var showCaptureImporter = false
+    var showCompareSources = false
     var inspectorShown = false
     var isFullScreen = false
     var alert: String?
@@ -209,6 +210,14 @@ final class AppModel {
         if player.isDemo { player.playDemo(settings: settings) } else { player.play(c, settings: settings) }
     }
 
+    // MARK: Videoskope
+
+    func setScope(_ k: ScopeKind, shown: Bool) {
+        var s = Set(settings.scopes)
+        if shown { s.insert(k) } else { s.remove(k) }
+        settings.scopes = ScopeKind.allCases.filter(s.contains)
+    }
+
     // MARK: Vollbild und Bildschirmausgabe
 
     /// Vollbild ein/aus; vor dem ersten Mal ein Hinweis, wie man es wieder verlässt.
@@ -266,7 +275,7 @@ final class AppModel {
             alert = "Aufzeichnen ist nur während des Empfangs möglich."
             return
         }
-        let sdps = [player.current?.videoSDP, player.current?.audioSDP].compactMap { $0 }
+        let sdps = [player.current?.videoSDP, player.current?.audioSDP, player.current?.dataSDP].compactMap { $0 }
         Task {
             try? await Task.sleep(nanoseconds: UInt64(seconds + 1) * 1_000_000_000)
             player.stopRecording()
@@ -324,18 +333,23 @@ final class AppModel {
         if let a = audioSender {
             do { audioSDP = try await client.sdp(for: a, connectionAPI: d.connectionAPI) } catch { problems.append(error.localizedDescription) }
         }
+        // Zusatzdaten sind Beiwerk: Ein Fehler hier verhindert die Wiedergabe nicht
+        var dataSDP: String?
+        if let x = d.data { dataSDP = try? await client.sdp(for: x, connectionAPI: d.connectionAPI) }
         guard videoSDP != nil || audioSDP != nil else {
             alert = problems.joined(separator: "\n")
             return
         }
         var ref = NMOSReference(apiBase: d.apiBase, connectionAPI: d.connectionAPI, videoSenderID: d.video?.id,
                                 audioSenderID: audioSender?.id)
+        ref.dataSenderID = d.data?.id
         ref.videoSenderVersion = d.video?.version
         ref.audioSenderVersion = audioSender?.version
         var src = saved.first(where: { $0.nmos?.videoSenderID == ref.videoSenderID && $0.nmos?.audioSenderID == ref.audioSenderID })
             ?? SavedSource(name: "\(d.deviceLabel) – \(d.title)", origin: .nmos)
         src.videoSDP = videoSDP
         src.audioSDP = audioSDP
+        src.dataSDP = dataSDP
         src.nmos = ref
         src.lastUsed = Date()
         upsert(src)
@@ -351,12 +365,13 @@ final class AppModel {
         let client = discovery.client
         var updated = s
         var changed = false
-        for (id, isVideo) in [(ref.videoSenderID, true), (ref.audioSenderID, false)] {
+        let parts: [(String?, WritableKeyPath<SavedSource, String?>)] =
+            [(ref.videoSenderID, \.videoSDP), (ref.audioSenderID, \.audioSDP), (ref.dataSenderID, \.dataSDP)]
+        for (id, field) in parts {
             guard let id else { continue }
             guard let sender = try? await client.sender(base: ref.apiBase, id: id),
                   let sdp = try? await client.sdp(for: sender, connectionAPI: ref.connectionAPI) else { continue }
-            if isVideo, sdp != s.videoSDP { updated.videoSDP = sdp; changed = true }
-            if !isVideo, sdp != s.audioSDP { updated.audioSDP = sdp; changed = true }
+            if sdp != s[keyPath: field] { updated[keyPath: field] = sdp; changed = true }
         }
         guard changed else { return nil }
         upsert(updated)
@@ -405,6 +420,7 @@ final class AppModel {
         var src = saved.first(where: { $0.name == name }) ?? SavedSource(name: name, origin: .sdp)
         src.videoSDP = sender.videoSDP
         src.audioSDP = sender.audioSDP
+        src.dataSDP = nil
         upsert(src)
         mode = .receive
         if selection == .saved(src.id) { activate(selection) } else { selection = .saved(src.id) }
@@ -521,6 +537,7 @@ final class AppModel {
                 switch sec.kind {
                 case .video where src.videoSDP == nil: src.videoSDP = sec.text
                 case .audio where src.audioSDP == nil: src.audioSDP = sec.text
+                case .data where src.dataSDP == nil: src.dataSDP = sec.text
                 default: break
                 }
             }

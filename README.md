@@ -10,10 +10,11 @@
 
 | Receive | Send | Analyze |
 |---|---|---|
-| ST 2110-20 (YCbCr 4:2:2, 10/8-bit) and ST 2110-30 (up to 64 channels) | Test pattern, lip-sync test, video file or camera as ST 2110-20/-30 | pcap/pcapng with ST 2110 traffic, modeled on EBU LIST |
+| ST 2110-20 (YCbCr 4:2:2, 10/8-bit), ST 2110-30 (up to 64 channels), ST 2110-40 (timecode, captions, AFD) | Test pattern, lip-sync test, video file or camera as ST 2110-20/-30 | pcap/pcapng with ST 2110 traffic, modeled on EBU LIST |
 | Sources found automatically via NMOS IS-04, or SDP by drag and drop | Announces itself as an NMOS source, connects receivers via IS-05 | Loss, packet spacing, format detection without SDP, Cinst/VRX per ST 2110-21 |
 | Lip sync via RTP timestamps or as a passive PTP slave | Timestamps from the PTP grandmaster, evenly paced packets | Audio TS-DF, PTP domains and grandmasters, IGMP querier, thumbnail |
 | Monitor a single channel or any stereo pair, choose the output device; full-screen picture on a second display or projector | macOS decodes files itself (H.264, HEVC, ProRes, AAC) | Record a capture straight from reception |
+| Waveform, RGB parade, vectorscope and histogram next to the picture | Packet loss and audio offset adjustable on purpose | Compare two streams: delay and differences |
 
 **Successfully tested** with the Blackmagic 2110 IP Converter 3x3G (November 2026): receiving, sending, PTP and NMOS. Setup and results: [test report](docs/en/test-report.md). Important: the 3x3G needs a 10 Gbit/s connection.
 
@@ -48,7 +49,7 @@ German originals are in [docs/](docs/).
 ```
 core/              C core (GStreamer), platform-neutral, tested on Linux
   src/             SDP, multicast socket, media clock, receiver, sender, analyzer, self-test
-  tools/           st2110-probe, st2110-send, st2110-analyze, st2110-testsender
+  tools/           st2110-probe, st2110-send, st2110-analyze, st2110-compare, st2110-ancsend, st2110-testsender
   tests/           unit, loopback, sender, analyzer and PTP tests
 App/Sources/
   ST2110Kit/       NMOS client and node, grouping, address ranges, diagnostics (testable)

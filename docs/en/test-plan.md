@@ -41,7 +41,8 @@ Goal: verification with **real Blackmagic hardware**. Please report every row wi
 | T2 | Select source SDI 1 with **1080p25** | picture + sound; Diagnostics: 1920×1080, 25.000 fps; record the audio channel count and the **measured packet time**; attach the report |
 | T3 | Step through channels (⌘]), single channel, custom pair, change the output device (e.g. USB headphones) | the right channel is audible each time (put different content on the source’s channels, e.g. a voice saying “channel 3”) |
 | T4 | **1080p50** | smooth picture; after 10 min Diagnostics: video packet loss (%)? Dropped frames? Attach the report |
-| T5 | Set the source device to **1080i50** | message “interlaced … not supported” with a fix |
+| T5 | Set the source device to **1080i50** | picture without combing on moving edges; Diagnostics: 1920×1080i, 25.000 fps. Attach the report |
+| T5b | Source device with embedded timecode, captions or AFD | timecode in the bar, content under Diagnostics › Ancillary data |
 | T6 | Switch the format from 1080p25 to 1080p50 during playback | the app loads the new SDP via NMOS (event “sender changed its parameters”) and keeps playing; with an SDP source: format message |
 | T7 | SDP file: save it from the NMOS URL (e.g. browser: `http://<3x3G>/x-nmos/…`) or Converters Setup, drag it into the window; assign separate video and audio SDPs | source plays and is still there after restarting the app |
 | T8 | Manual entry (expert) with addresses from Converters Setup › 2110 | plays |

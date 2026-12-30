@@ -4,14 +4,18 @@ und Webseite: 1080p25 Farbbalken (ST 2110-20, 10 Bit 4:2:2, gleichmäßig vertei
 ein Narrow-Sender), Audio 8 Kanäle L24 1 ms (ST 2110-30) mit Sinuston, PTP-Grandmaster
 (Domain 127) und IGMP-Querier. Keine Verluste, keine Bursts.
 
-Aufruf: make-demo-capture.py <ausgabe.pcap> [Sekunden]
+Aufruf: make-demo-capture.py <ausgabe.pcap> [Sekunden] [--compare]
+--compare: bewegtes Bild, unterbrochener Ton und jeder Strom ein zweites Mal um 65 ms
+verzögert von einem anderen Gerät, für den Stromvergleich.
 """
 import math
 import struct
 import sys
 
-OUT = sys.argv[1]
-SECONDS = float(sys.argv[2]) if len(sys.argv) > 2 else 2.0
+COMPARE = "--compare" in sys.argv
+ARGS = [a for a in sys.argv[1:] if a != "--compare"]
+OUT = ARGS[0]
+SECONDS = float(ARGS[1]) if len(ARGS) > 1 else 2.0
 
 W, H, FPS = 1920, 1080, 25
 TOTAL_LINES = 1125                       # 1080p: 1125 Zeilen je Bild inklusive Austastung
@@ -29,6 +33,7 @@ LATENCY = 0.0006                         # erstes Paket 0,6 ms nach Bildzeit
 SRC = "192.168.10.21"
 QUERIER = "192.168.10.1"
 V_DST, A_DST, PTP_DST = "239.10.1.1", "239.10.1.2", "224.0.1.129"
+SRC2, V_DST2, A_DST2, DELAY2 = "192.168.10.22", "239.10.2.1", "239.10.2.2", 0.065
 MAC_SRC = bytes([0x02, 0x21, 0x10, 0x00, 0x00, 0x01])
 GM_ID = bytes([0x02, 0x21, 0x10, 0xff, 0xfe, 0x00, 0x00, 0x01])
 
@@ -106,7 +111,14 @@ ramp_row = row_bytes(lambda x: ycbcr(*(3 * [min(1.0, (x // (W // 12)) / 11)])))
 black_row = row_bytes(lambda x: (64, 512, 512))
 
 
-def line_bytes(line):
+def moving_row(frame):
+    x0 = frame * 40 % (W - 160)
+    return row_bytes(lambda x: ycbcr(*(3 * [.75 if x0 <= x < x0 + 160 else .1])))
+
+
+def line_bytes(line, moving):
+    if moving and line >= H * 2 // 3 + 200:
+        return moving
     if line < H * 2 // 3:
         return bars_row
     if line < H * 2 // 3 + 40:
@@ -122,8 +134,9 @@ for f in range(frames):
     ts = int(math.floor(f_tai * 90000)) & 0xFFFFFFFF
     t0 = f_tai - TAI_UTC + LATENCY
     k = 0
+    moving = moving_row(f) if COMPARE else None
     for line in range(H):
-        lb = line_bytes(line)
+        lb = line_bytes(line, moving)
         for p in range(PKT_PER_LINE):
             off = p * PIX_PER_PKT
             data = lb[off * 5 // 2:(off + PIX_PER_PKT) * 5 // 2]
@@ -131,6 +144,9 @@ for f in range(frames):
             rtp = struct.pack("!BBHII", 0x80, (0x80 if last else 0) | 96, v_seq & 0xFFFF, ts, V_SSRC)
             srd = struct.pack("!HHHH", (v_seq >> 16) & 0xFFFF, len(data), line & 0x7FFF, off & 0x7FFF)
             add(t0 + k * SPACING, eth(mc_mac(V_DST), udp(SRC, V_DST, 50000, 5004, rtp + srd + data)))
+            if COMPARE:
+                rtp = rtp[:8] + struct.pack("!I", V_SSRC + 16)
+                add(t0 + DELAY2 + k * SPACING, eth(mc_mac(V_DST2), udp(SRC2, V_DST2, 50000, 5004, rtp + srd + data)))
             v_seq += 1
             k += 1
 
@@ -145,10 +161,15 @@ for i in range(int(SECONDS * 1000)):
         n = i * SPP + s
         for c in range(CH):
             freq = 1000 if c < 2 else (440 if c < 4 else 0)
+            if COMPARE and n * 7 // 48000 % 3 == n // 48000 % 2:
+                freq = 0                     # Pausen, damit der Ton eine Struktur hat
             v = int(0.25 * 8388607 * math.sin(2 * math.pi * freq * n / 48000)) if freq else 0
             payload += (v & 0xFFFFFF).to_bytes(3, "big")
     rtp = struct.pack("!BBHII", 0x80, 97, a_seq & 0xFFFF, ts, A_SSRC)
     add(a_tai - TAI_UTC + 0.0004, eth(mc_mac(A_DST), udp(SRC, A_DST, 50002, 5004, rtp + bytes(payload))))
+    if COMPARE:
+        rtp = rtp[:8] + struct.pack("!I", A_SSRC + 16)
+        add(a_tai - TAI_UTC + 0.0004 + DELAY2, eth(mc_mac(A_DST2), udp(SRC2, A_DST2, 50002, 5004, rtp + bytes(payload))))
     a_seq += 1
 
 # ---- PTP: Announce (1/s), Sync + Follow_Up (8/s), Domain 127 -----------------------

@@ -14,6 +14,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "st2110anc.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -145,6 +147,8 @@ typedef struct {
     uint64_t pts_ns;
     uint64_t frame_number;
     int demo_flash;        /* nur Demo: Blitzbild für Lippensynchrontest */
+    int interlaced;        /* 1 = zwei verwobene Halbbilder (gerade Zeilen zuerst) */
+    uint64_t duration_ns;  /* Bilddauer, 0 = unbekannt */
 } st_video_frame;
 
 typedef enum {
@@ -179,6 +183,8 @@ typedef struct {
     st_sdp_media video;
     int has_audio;
     st_sdp_media audio;
+    int has_data;                    /* Zusatzdaten ST 2110-40 */
+    st_sdp_media data;
 
     char iface_name[ST_STR_SHORT];   /* BSD-Name, z. B. "en7"; leer = System */
     char iface_addr[ST_STR];         /* IPv4-Adresse dieser Schnittstelle */
@@ -199,6 +205,7 @@ typedef struct {
     int demo;
     int demo_fps;                    /* 25 oder 50 */
     int demo_channels;               /* z. B. 16 */
+    char demo_caption[33];           /* Untertitel im Demo-Modus (ASCII) */
 } st_receiver_config;
 
 typedef struct {
@@ -236,6 +243,12 @@ typedef struct {
     int a_payload_bytes;
     uint32_t a_ssrc;
     double a_transit_ms;
+
+    /* Zusatzdaten */
+    uint64_t d_packets;
+    uint64_t d_lost;
+    double d_age_ms;                 /* seit letztem Paket, -1 = nie */
+    uint32_t d_ssrc;
 
     /* Synchronisation */
     double av_capture_delta_ms;      /* Abstand der zuletzt gerenderten Aufnahmezeiten */
@@ -299,6 +312,9 @@ void st_receiver_set_mute(st_receiver *r, int mute);
 void st_receiver_set_monitor_channels(st_receiver *r, int left, int right);
 /* Manueller Audioversatz in Millisekunden (positiv = Ton später). */
 void st_receiver_set_audio_delay_ms(st_receiver *r, int delay_ms);
+
+/* Zusatzdaten passend zum gerade gezeigten Bild. 0 = noch keine empfangen. */
+int st_receiver_get_anc(st_receiver *r, st_anc_info *out);
 
 /* Mitschnitt der empfangenen RTP-Pakete als pcapng (Software-Zeitstempel bei
  * Ankunft im Programm; mit PTP auf PTP-Zeit bezogen). Endet automatisch nach

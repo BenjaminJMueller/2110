@@ -11,6 +11,7 @@
  *                --iface en7 --iface-addr 192.168.10.50 --mode ptp --duration 60
  */
 #include "st2110core.h"
+#include "st2110scope.h"
 
 #include <signal.h>
 #include <stdio.h>
@@ -56,6 +57,7 @@ static int load_media(const char *path, st_receiver_config *cfg)
         if (sup == ST_SUPPORT_NO) continue;
         if (m[i].kind == ST_MEDIA_VIDEO && !cfg->has_video) { cfg->video = m[i]; cfg->has_video = 1; }
         else if (m[i].kind == ST_MEDIA_AUDIO && !cfg->has_audio) { cfg->audio = m[i]; cfg->has_audio = 1; }
+        else if (m[i].kind == ST_MEDIA_DATA && !cfg->has_data) { cfg->data = m[i]; cfg->has_data = 1; }
     }
     return 0;
 }
@@ -71,7 +73,48 @@ static void on_event(void *user, st_event ev, int code, const char *message)
 }
 
 static uint64_t g_frames = 0;
-static void on_frame(void *user, const st_video_frame *f) { (void)user; (void)f; g_frames++; }
+static int g_interlaced = 0;
+static const char *g_scope_dir = NULL;
+
+static void ppm(const char *path, const uint8_t *bgra, int w, int h)
+{
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    fprintf(f, "P6\n%d %d\n255\n", w, h);
+    for (int i = 0; i < w * h; i++) { fputc(bgra[i * 4 + 2], f); fputc(bgra[i * 4 + 1], f); fputc(bgra[i * 4], f); }
+    fclose(f);
+}
+
+static void on_frame(void *user, const st_video_frame *f)
+{
+    (void)user;
+    g_frames++;
+    g_interlaced = f->interlaced;
+    if (g_scope_dir && g_frames == 20) {
+        static const char *names[4] = { "waveform", "parade", "vektorskop", "histogramm" };
+        static uint8_t buf[512 * 512 * 4];
+        for (int k = 0; k < 4; k++) {
+            int w = 512, h = k == ST_SCOPE_VECTOR ? 512 : 288;
+            char p[1024];
+            snprintf(p, sizeof p, "%s/%s.ppm", g_scope_dir, names[k]);
+            if (st_scope_render((st_scope_kind)k, f, buf, w, h) == 0) ppm(p, buf, w, h);
+        }
+        /* Luma des Bildes zur Sichtprüfung (10 Bit) */
+        uint8_t *l = f->pixfmt == ST_PIXFMT_UYVP ? malloc((size_t)f->width * (size_t)f->height * 4) : NULL;
+        if (l) {
+            for (int y = 0; y < f->height; y++)
+                for (int x = 0; x < f->width; x++) {
+                    const uint8_t *q = f->data + (size_t)y * (size_t)f->stride + (size_t)(x / 2) * 5;
+                    int v = x & 1 ? (q[3] & 3) << 8 | q[4] : (q[1] & 0x3f) << 4 | q[2] >> 4;
+                    memset(l + ((size_t)y * (size_t)f->width + (size_t)x) * 4, v >> 2, 4);
+                }
+            char p[1024];
+            snprintf(p, sizeof p, "%s/bild.ppm", g_scope_dir);
+            ppm(p, l, f->width, f->height);
+            free(l);
+        }
+    }
+}
 
 #include <dirent.h>
 static int count_fds(void)
@@ -101,7 +144,7 @@ int main(int argc, char **argv)
         const char *a = argv[i];
         const char *v = i + 1 < argc ? argv[i + 1] : "";
 #define OPT(n) (strcmp(a, n) == 0 && ++i)
-        if (OPT("--video-sdp") || OPT("--audio-sdp") || OPT("--sdp")) { if (load_media(v, &cfg)) return 2; }
+        if (OPT("--video-sdp") || OPT("--audio-sdp") || OPT("--data-sdp") || OPT("--sdp")) { if (load_media(v, &cfg)) return 2; }
         else if (OPT("--iface")) snprintf(cfg.iface_name, sizeof cfg.iface_name, "%s", v);
         else if (OPT("--iface-addr")) snprintf(cfg.iface_addr, sizeof cfg.iface_addr, "%s", v);
         else if (OPT("--mode")) cfg.sync_mode = strcmp(v, "preview") == 0 ? ST_SYNC_PREVIEW : strcmp(v, "ptp") == 0 ? ST_SYNC_PTP : ST_SYNC_RTP_ALIGNED;
@@ -110,6 +153,7 @@ int main(int argc, char **argv)
         else if (OPT("--restart-test")) restart_test = atoi(v);
         else if (OPT("--ptp-domain")) cfg.ptp_domain = atoi(v);
         else if (OPT("--record")) record = v;
+        else if (OPT("--scopes")) g_scope_dir = v;
         else if (strcmp(a, "--fixed-latency") == 0) cfg.auto_latency = 0;
         else if (strcmp(a, "--audio-out") == 0) cfg.audio_null_sink = 0;
         else if (strcmp(a, "--no-ssm") == 0) cfg.use_source_filter = 0;
@@ -120,11 +164,11 @@ int main(int argc, char **argv)
             fputs(rep, stdout);
             return f ? 1 : 0;
         }
-        else if (strcmp(a, "--demo") == 0) { cfg.demo = 1; cfg.demo_fps = 25; cfg.demo_channels = 16; }
+        else if (strcmp(a, "--demo") == 0) { cfg.demo = 1; cfg.demo_fps = 25; cfg.demo_channels = 16; snprintf(cfg.demo_caption, sizeof cfg.demo_caption, "Untertitel nach CEA-608"); }
         else if (strcmp(a, "--help") == 0 || strcmp(a, "-h") == 0) {
-            printf("st2110-probe --video-sdp DATEI --audio-sdp DATEI [--iface en7 --iface-addr IP]\n"
+            printf("st2110-probe --video-sdp DATEI --audio-sdp DATEI [--data-sdp DATEI] [--iface en7 --iface-addr IP]\n"
                    "             [--mode preview|rtp|ptp] [--ptp-domain N] [--latency MS] [--fixed-latency] [--duration S]\n"
-                   "             [--audio-out] [--no-ssm] [--json] [--demo] [--selftest]\n");
+                   "             [--audio-out] [--no-ssm] [--json] [--demo] [--scopes ORDNER] [--selftest]\n");
             return 0;
         } else { fprintf(stderr, "Unbekannte Option %s (--help)\n", a); return 2; }
 #undef OPT
@@ -178,7 +222,13 @@ int main(int argc, char **argv)
     }
     st_receiver_get_stats(r, &s);
     if (json) {
-        printf("{\"state\":\"%s\",\"sync_active\":%d,\"v_packets\":%llu,\"v_lost\":%llu,\"v_frames\":%llu,"
+        st_anc_info anc;
+        st_receiver_get_anc(r, &anc);
+        for (char *c = anc.cc_text; *c; c++) if (*c == '\n' || *c == '"') *c = ' ';
+        printf("{\"interlaced\":%d,\"d_packets\":%llu,\"d_lost\":%llu,\"timecode\":\"%s\",\"tc_jumps\":%llu,\"afd\":%d,\"caption\":\"%s\",\"anc_errors\":%llu,",
+               g_interlaced, (unsigned long long)s.d_packets, (unsigned long long)s.d_lost, anc.ltc, (unsigned long long)anc.timecode_jumps,
+               anc.has_afd ? anc.afd_code : -1, anc.cc_text, (unsigned long long)(anc.checksum_errors + anc.malformed));
+        printf("\"state\":\"%s\",\"sync_active\":%d,\"v_packets\":%llu,\"v_lost\":%llu,\"v_frames\":%llu,"
                "\"v_rendered\":%llu,\"v_dropped\":%llu,\"v_fps\":%.3f,\"v_width\":%d,\"v_height\":%d,"
                "\"a_packets\":%llu,\"a_lost\":%llu,\"a_rendered\":%llu,\"a_ptime_ms\":%.4f,"
                "\"sync_n\":%llu,\"sync_avg_ms\":%.3f,\"sync_last_ms\":%.3f,\"flashes\":%llu,\"onsets\":%llu,"

@@ -127,6 +127,8 @@ struct AppCommands: Commands {
             Divider()
             Button(tr(model.inspectorShown ? "Diagnose ausblenden" : "Diagnose einblenden")) { model.inspectorShown.toggle() }
                 .keyboardShortcut("i", modifiers: [.command])
+            Menu("Videoskope") { ScopeToggles().environment(model) }
+            Toggle("Untertitel im Bild", isOn: Binding(get: { model.settings.showCaptions }, set: { model.settings.showCaptions = $0 }))
             Button("Vollbild") { model.toggleFullScreen() }
                 .keyboardShortcut("f", modifiers: [.command, .control])
             Button(tr(model.output.isActive ? "Ausgabe auf zweitem Bildschirm beenden" : "Ausgabe auf zweitem Bildschirm")) { model.toggleOutput() }

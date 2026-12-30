@@ -56,7 +56,7 @@ Reviewed:
 | Topic | Decision |
 |---|---|
 | Video | Uncompressed ST 2110-20, YCbCr 4:2:2 10 and 8-bit, progressive: **supported**. Verified target formats are 1080p25 and 1080p50; 720p and 1080p at other frame rates are received but not verified. |
-| 1080i, PsF | **Not supported.** GStreamer’s depayloader `rtpvrawdepay` 1.28 reports “interlaced formats not supported yet” (confirmed in the binary [G]). The app detects this from the SDP and the packet headers (F bit) and reports it with a fix: **set a progressive format on the SDI source device** (e.g. camera or ATEM to 1080p25/1080p50). The 3x3G passes on the format of its SDI input; it has no format converter. |
+| 1080i | **Supported, not yet tested with hardware.** GStreamer’s depayloader `rtpvrawdepay` 1.28 cannot handle fields. The app therefore weaves them into frames itself beforehand (F bit and line number in the packet headers) and shows them one after the other with averaged lines in between. |
 | RGB 4:4:4 | **Not supported** (GStreamer handles RGB only at 8-bit, untested). Message with a fix: set the source device to YUV 4:2:2. |
 | IP10 / JPEG XS | Not supported, detected and reported. Not relevant for the 3x3G according to the manufacturer. |
 | Audio | ST 2110-30 L24/L16, 1–64 channels, any packet time (1 ms and 125 µs tested). Channel count and packet time are taken from the SDP and **measured again on the received packets**. |
@@ -89,6 +89,6 @@ Reviewed:
 
 Receiving 1080p25/50, YCbCr 4:2:2 10-bit, with ST 2110-30 audio from the 3x3G is **technically feasible** with GStreamer on macOS on Apple silicon. No capture card or paid SDK is needed. Limitations:
 
-* **1080i is not supported.** The source device must be set to progressive.
+* 1080i is received but has only been tested with a synthetic signal.
 * 1080p50 produces about 2.2 Gbit/s and roughly 190,000 packets per second. Whether a Mac with a Thunderbolt 10GbE adapter receives this without loss over long periods depends on the adapter and driver. macOS limits the socket buffer to 8 MB without administrator changes. **This has to be measured on the device** (test plan T4).
 * Without an Apple Developer account notarization is not possible. The first launch needs “Open Anyway” once.

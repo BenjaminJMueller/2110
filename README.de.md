@@ -10,10 +10,11 @@
 
 | Empfangen | Senden | Analysieren |
 |---|---|---|
-| ST 2110-20 (YCbCr 4:2:2, 10/8 Bit) und ST 2110-30 (bis 64 Kanäle) | Testbild, Lippensynchron-Test, Videodatei oder Kamera als ST 2110-20/-30 | pcap/pcapng mit ST-2110-Verkehr, angelehnt an EBU LIST |
+| ST 2110-20 (YCbCr 4:2:2, 10/8 Bit), ST 2110-30 (bis 64 Kanäle), ST 2110-40 (Timecode, Untertitel, AFD) | Testbild, Lippensynchron-Test, Videodatei oder Kamera als ST 2110-20/-30 | pcap/pcapng mit ST-2110-Verkehr, angelehnt an EBU LIST |
 | Quellen per NMOS IS-04 automatisch, oder SDP per Drag-and-drop | Kündigt sich als NMOS-Quelle an, verbindet Empfänger per IS-05 | Verluste, Paketabstände, Format ohne SDP, Cinst/VRX nach ST 2110-21 |
 | Lippensynchron über RTP-Zeitstempel bzw. als passiver PTP-Slave | Zeitstempel vom PTP-Grandmaster, Pakete gleichmäßig verteilt | Audio-TS-DF, PTP-Domains und Grandmaster, IGMP-Querier, Vorschaubild |
 | Einzelkanal oder freies Stereopaar abhören, Ausgabegerät wählbar; Bild randlos auf zweitem Bildschirm oder Beamer | Dateien dekodiert macOS selbst (H.264, HEVC, ProRes, AAC) | Mitschnitt direkt aus dem Empfang aufzeichnen |
+| Waveform, RGB-Parade, Vektorskop und Histogramm neben dem Bild | Paketverlust und Tonversatz gezielt einstellbar | Zwei Ströme vergleichen: Laufzeit und Unterschiede |
 
 **Erfolgreich getestet** mit dem Blackmagic 2110 IP Converter 3x3G (November 2026): Empfangen, Senden, PTP und NMOS. Aufbau und Ergebnisse: [Testbericht](docs/10-Testbericht.md). Wichtig: Der 3x3G braucht eine 10-Gbit/s-Verbindung.
 
@@ -46,7 +47,7 @@ Die DMG liegt unter [Releases](https://github.com/BenjaminJMueller/2110/releases
 ```
 core/              C-Kern (GStreamer), plattformneutral, unter Linux getestet
   src/             SDP, Multicast-Socket, Medienuhr, Empfänger, Sender, Analyse, Selbsttest
-  tools/           st2110-probe, st2110-send, st2110-analyze, st2110-testsender
+  tools/           st2110-probe, st2110-send, st2110-analyze, st2110-compare, st2110-ancsend, st2110-testsender
   tests/           Unit-, Loopback-, Sender-, Analyse- und PTP-Tests
 App/Sources/
   ST2110Kit/       NMOS-Client und -Knoten, Gruppierung, Adressbereiche, Diagnose (testbar)

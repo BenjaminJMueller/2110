@@ -44,6 +44,7 @@ typedef struct {
     int video_port;
     int width, height;
     int fps_num, fps_den;
+    int interlaced;            /* 1 = zwei Halbbilder je Bild (fps = Vollbilder); für Tests */
     int video_pt;              /* 96 */
     int video_dscp;            /* 34 = AF41 */
 
@@ -75,6 +76,8 @@ typedef struct {
     double max_late_us;
     double video_mbps;
     double audio_fill_ms;          /* Audiopuffer */
+    uint64_t dropped_video;        /* absichtlich ausgelassen (Fehlersimulation) */
+    uint64_t dropped_audio;
     uint64_t send_errors;
     char last_error[256];
 } st_sender_stats;
@@ -99,6 +102,11 @@ void st_sender_clear_source(st_sender *s);
 /* SDP für Video (video=1) bzw. Audio (video=0). Rückgabe Länge oder -1. */
 int st_sender_sdp(st_sender *s, int video, char *out, size_t out_len);
 void st_sender_get_stats(st_sender *s, st_sender_stats *out);
+
+/* Fehlersimulation für die Lehre, jederzeit änderbar:
+ * loss_percent 0..100: zufällig ausgelassene Pakete (die Sequenznummer läuft weiter),
+ * audio_offset_ms: Versatz der Audio-Zeitstempel, positiv = Ton später. */
+void st_sender_set_faults(st_sender *s, double loss_percent, int audio_offset_ms);
 
 #ifdef __cplusplus
 }

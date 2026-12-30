@@ -14,6 +14,8 @@ public struct SavedSource: Codable, Identifiable, Hashable, Sendable {
     public var origin: Origin
     public var videoSDP: String?
     public var audioSDP: String?
+    /// Zusatzdaten nach ST 2110-40 (Timecode, Untertitel, AFD)
+    public var dataSDP: String?
     /// Bei mehreren Audioströmen in einer SDP: Index des gewählten m=-Abschnitts
     public var audioMediaIndex: Int?
     public var nmos: NMOSReference?
@@ -40,6 +42,7 @@ public struct NMOSReference: Codable, Hashable, Sendable {
     public var connectionAPI: URL?
     public var videoSenderID: String?
     public var audioSenderID: String?
+    public var dataSenderID: String?
     public var videoSenderVersion: String?
     public var audioSenderVersion: String?
 
@@ -86,7 +89,7 @@ public final class SourceStore: @unchecked Sendable {
 /// und Audio in zwei getrennte Beschreibungen (gleicher Sitzungsteil) aufgeteilt
 /// werden kann.
 public enum SDPText {
-    public enum Kind: String, Sendable { case video, audio, other }
+    public enum Kind: String, Sendable { case video, audio, data, other }
 
     public struct Section: Sendable {
         public var kind: Kind
@@ -110,7 +113,7 @@ public enum SDPText {
         return media.map { m in
             let kind: Kind
             if m[0].hasPrefix("m=video") {
-                kind = m.contains(where: { $0.lowercased().contains("smpte291") }) ? .other : .video
+                kind = m.contains(where: { $0.lowercased().contains("smpte291") }) ? .data : .video
             } else if m[0].hasPrefix("m=audio") {
                 kind = .audio
             } else {

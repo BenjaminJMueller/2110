@@ -3,6 +3,9 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
+
+#include "st2110core.h"
 
 /* Abstand TAI - UTC in Sekunden (gilt seit 2017-01-01; ST 2059 nutzt TAI). */
 #define ST_TAI_UTC_OFFSET_S 37
@@ -45,6 +48,16 @@ typedef struct {
  * PTP-Uhren der anderen ungültig (Absturz in gst_clock_get_time). */
 int st_ptp_acquire(const char *iface);
 void st_ptp_release(void);
+
+/* pcapng (st_capture.c) */
+void st_pcapng_header(FILE *f);
+size_t st_pcapng_packet(FILE *f, const st_sdp_media *m, const uint8_t *rtp, size_t n, uint64_t ts_ns);
+
+/* Alle RTP-Pakete eines Mitschnitts durchlaufen (st_analyze.c); t in Sekunden. */
+typedef void (*st_rtp_fn)(void *user, uint32_t src, uint32_t dst, uint16_t sport, uint16_t dport,
+                          const uint8_t *rtp, size_t n, double t);
+int st_capture_foreach(const char *path, st_rtp_fn fn, void *fn_user,
+                       int (*progress)(void *user, double fraction), void *user, char *err, size_t err_len);
 
 void st_offset_init(st_offset_tracker *t);
 /* Liefert 1, wenn dabei neu ausgerichtet wurde (Sprung). */

@@ -69,11 +69,14 @@ jobs:
           # Idealer Beispielmitschnitt für die Analyse-Bilder der Webseite
           python3 -I scripts/make-demo-capture.py "$RUNNER_TEMP/demo.pcap" 2
           export ST2110_DEMO_CAPTURE="$RUNNER_TEMP/demo.pcap"
-          # Zeitbegrenzung 5 min (macOS hat kein „timeout“)
-          perl -e 'alarm 300; exec @ARGV' "dist/2110 Studio.app/Contents/MacOS/ST2110Viewer" --render-screenshots "$PWD/dist/screenshots" -AppleLanguages "(de)" || echo "Bildschirmfotos nicht vollständig"
+          # Derselbe Inhalt zweimal, 65 ms versetzt, für den Stromvergleich
+          python3 -I scripts/make-demo-capture.py "$RUNNER_TEMP/compare.pcap" 1 --compare
+          export ST2110_COMPARE_CAPTURE="$RUNNER_TEMP/compare.pcap"
+          # Zeitbegrenzung 8 min (macOS hat kein „timeout“)
+          perl -e 'alarm 480; exec @ARGV' "dist/2110 Studio.app/Contents/MacOS/ST2110Viewer" --render-screenshots "$PWD/dist/screenshots" -AppleLanguages "(de)" || echo "Bildschirmfotos nicht vollständig"
           cat dist/screenshots/bericht.txt || true
           mkdir -p dist/screenshots/en
-          perl -e 'alarm 300; exec @ARGV' "dist/2110 Studio.app/Contents/MacOS/ST2110Viewer" --render-screenshots "$PWD/dist/screenshots/en" -AppleLanguages "(en)" || echo "Englische Bildschirmfotos nicht vollständig"
+          perl -e 'alarm 480; exec @ARGV' "dist/2110 Studio.app/Contents/MacOS/ST2110Viewer" --render-screenshots "$PWD/dist/screenshots/en" -AppleLanguages "(en)" || echo "Englische Bildschirmfotos nicht vollständig"
           ls -la dist/screenshots dist/screenshots/en || true
       - name: Quellcode der Drittanbieter-Bibliotheken (LGPL)
         run: ./scripts/fetch-third-party-sources.sh

@@ -31,6 +31,17 @@ The packets of a frame are spread evenly over the active frame time (profile “
 2. **IS-05 directly from 2110 Studio:** under “Send to a Device” choose the receiver (e.g. “SDI Out 1”) and click “Connect”. 2110 Studio sends the SDP to the receiver via IS-05.
 3. **SDP file:** copy or save the SDP and load it into the target device or software.
 
+## Simulating errors
+
+For teaching, 2110 Studio can add errors to its own stream. The sliders take effect immediately, also while sending.
+
+| Slider | Effect |
+|---|---|
+| Packet loss, 0 to 10 % | drops random video and audio packets; the sequence numbers continue, so the receiver detects the gaps |
+| Audio offset, ± 500 ms | shifts the RTP timestamps of the audio; receivers that play by timestamp play it out of sync. In simple preview the offset has no effect. |
+
+While an error is active, the “Simulate errors” card says so and shows the number of dropped packets.
+
 ## Data rates
 
 | Format | Video | with 16 audio channels |

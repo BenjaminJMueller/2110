@@ -75,11 +75,15 @@ struct SDPMedia {
     var summary: String {
         switch kind {
         case .video:
-            let f = fps == fps.rounded() ? String(Int(fps)) : String(format: "%.2f", fps)
+            // Zeilensprung wie üblich mit der Halbbildrate, z. B. 1080i50
+            let r = interlaced ? fps * 2 : fps
+            let f = r == r.rounded() ? String(Int(r)) : String(format: "%.2f", r)
             return "\(width)×\(height)\(interlaced ? "i" : "p")\(f), \(sampling), \(depth) Bit"
         case .audio:
             let pt = ptimeMs > 0 ? String(format: ", %@ ms", ptimeMs < 1 ? "0,125" : String(format: "%.0f", ptimeMs)) : ""
             return "\(channels) Kanäle, \(encoding), \(clockRate / 1000) kHz\(pt)"
+        case .data:
+            return "Zusatzdaten (ST 2110-40)"
         default:
             return encoding
         }
@@ -175,6 +179,62 @@ enum GStreamerEnvironment {
     static var version: String { String(cString: st_gstreamer_version()) }
 }
 
+// MARK: - Zusatzdaten
+
+/// Inhalt der Zusatzdaten nach ST 2110-40 (Swift-Hülle um st_anc_info).
+struct AncData: Equatable {
+    struct Item: Equatable, Identifiable {
+        let did: Int, sdid: Int, line: Int
+        let count: UInt64
+        var id: Int { did << 8 | sdid }
+        var code: String { String(format: "%02X/%02X", did, sdid) }
+        var name: String { st_anc_name(Int32(did), Int32(sdid)).map { String(cString: $0) } ?? "Unbekannt" }
+    }
+
+    var timecode: String?
+    var timecodeKind = ""
+    var timecodeJumps: UInt64 = 0
+    var afd: String?
+    var captions: String?
+    var captionKind = ""
+    var teletext: String?
+    var teletextPage = 0
+    var checksumErrors: UInt64 = 0
+    var malformed: UInt64 = 0
+    var items: [Item] = []
+
+    init(_ i: st_anc_info) {
+        if i.has_timecode & 1 != 0 {
+            timecode = cString(i.ltc)
+            timecodeKind = "LTC"
+        } else if i.has_timecode != 0 {
+            timecode = cString(i.vitc)
+            timecodeKind = "VITC"
+        }
+        timecodeJumps = i.timecode_jumps
+        if i.has_afd != 0 { afd = String(cString: st_afd_name(i.afd_code, i.afd_wide)) + " (AFD \(i.afd_code))" }
+        if i.has_cc608 != 0 || i.has_cc708 != 0 {
+            captions = cString(i.cc_text)
+            captionKind = [i.has_cc608 != 0 ? "CEA-608" : nil, i.has_cc708 != 0 ? "CEA-708" : nil].compactMap { $0 }.joined(separator: ", ")
+        }
+        if i.has_teletext != 0 {
+            teletext = cString(i.teletext_text)
+            teletextPage = Int(i.teletext_page)
+        }
+        checksumErrors = i.checksum_errors
+        malformed = i.malformed
+        items = withUnsafeBytes(of: i.items) { raw in
+            raw.bindMemory(to: st_anc_item.self).prefix(Int(i.n_items)).map {
+                Item(did: Int($0.did), sdid: Int($0.sdid), line: Int($0.line), count: $0.count)
+            }
+        }
+    }
+
+    var hasCaptions: Bool { captions != nil || teletext != nil }
+    /// Text für die Einblendung im Bild
+    var subtitle: String? { [captions, teletext].compactMap { $0 }.first { !$0.isEmpty } }
+}
+
 // MARK: - Empfänger
 
 /// Dünne, thread-sichere Hülle um st_receiver. Alle Aufrufe außer den
@@ -237,6 +297,12 @@ final class CoreReceiver: @unchecked Sendable {
         var buf = [Float](repeating: -120, count: Int(ST_MAX_AUDIO_CHANNELS))
         let n = st_receiver_get_levels(h, &buf, Int32(buf.count))
         return Array(buf.prefix(Int(max(0, n))))
+    }
+
+    func anc() -> AncData? {
+        guard let h = handle else { return nil }
+        var i = st_anc_info()
+        return st_receiver_get_anc(h, &i) != 0 ? AncData(i) : nil
     }
 
     func startRecording(path: String, seconds: Int) -> String? {

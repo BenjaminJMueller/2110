@@ -32,6 +32,13 @@ struct ControlBar: View {
 
                     StatusPill(dotOnly: width < 560)
 
+                    if width >= 900, let t = p.anc?.timecode, p.isActive {
+                        Text(verbatim: t).font(.callout.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                            .help("Timecode aus den Zusatzdaten (ST 2110-40)")
+                            .accessibilityLabel("Timecode")
+                            .accessibilityValue(t)
+                    }
+
                     Spacer(minLength: 8)
 
                     MonitorPicker()
@@ -60,6 +67,19 @@ struct ControlBar: View {
                     }
 
                     if width >= 600 { OutputPicker() }
+
+                    if p.showsVideo && !model.isFullScreen { ScopeMenu() }
+
+                    if p.isActive, p.anc?.hasCaptions == true {
+                        Toggle(isOn: Binding(get: { model.settings.showCaptions }, set: { model.settings.showCaptions = $0 })) {
+                            Image(systemName: model.settings.showCaptions ? "captions.bubble.fill" : "captions.bubble")
+                                .frame(width: 18, height: 18)
+                        }
+                        .toggleStyle(.button)
+                        .iconButtonStyle()
+                        .help("Untertitel im Bild zeigen")
+                        .accessibilityLabel("Untertitel im Bild zeigen")
+                    }
 
                     Button {
                         model.toggleFullScreen()

@@ -54,7 +54,9 @@ check "Vorschau läuft" "$OUT/t3.txt" "v_rendered > 200 and a_rendered > 1000"
 echo "        Vorschau-Versatz A/V: $(json "$OUT/t3.txt" 'round(sync_avg_ms,1)') ms (informativ)"
 
 echo "== 4 Absichtlich versetzte Audio-Zeitstempel (+40 ms): Empfänger folgt den Zeitstempeln"
-sender --fps 25 --channels 8 --ptime 1 --width 1280 --height 720 --audio-ts-offset-ms 40 --duration 14
+# Kleines Bild: Geht auf einem überlasteten Testrechner das Marker-Paket eines Blitzbilds
+# verloren, erscheint es ein Bild (40 ms) später und verfälscht den Messwert.
+sender --fps 25 --channels 8 --ptime 1 --width 640 --height 360 --audio-ts-offset-ms 40 --duration 14
 probe "$OUT/t4.txt" --video-sdp "$OUT/video.sdp" --audio-sdp "$OUT/audio.sdp" --mode rtp --duration 10
 stop_sender
 check "Versatz +40 ms gemessen (±3)" "$OUT/t4.txt" "sync_n >= 4 and abs(sync_avg_ms-40) < 3"
@@ -103,8 +105,6 @@ else
 fi
 
 echo "== 8 Nicht unterstützte Formate werden abgewiesen"
-$B/st2110-probe --video-sdp tests/sdp/video_1080i50.sdp --duration 1 > "$OUT/t8.txt" 2>&1
-grep_check "1080i abgewiesen mit Abhilfe" "$OUT/t8.txt" "progressives Format"
 $B/st2110-probe --video-sdp tests/sdp/video_rgb.sdp --duration 1 > "$OUT/t8b.txt" 2>&1
 grep_check "RGB abgewiesen mit Abhilfe" "$OUT/t8b.txt" "YCbCr 4:2:2"
 

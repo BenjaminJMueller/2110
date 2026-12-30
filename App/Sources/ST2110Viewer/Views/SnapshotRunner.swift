@@ -53,6 +53,23 @@ enum SnapshotRunner {
         await wait(1)
         shot("empfangen-demo-diagnose-hell")
         model.inspectorShown = false
+
+        // Videoskope und Untertitel
+        for (ap, name) in [(1, "hell"), (2, "dunkel")] {
+            model.settings.appearance = ap
+            model.settings.scopes = [.waveform, .parade, .vector]
+            model.settings.showCaptions = true
+            await wait(3)
+            shot("empfangen-videoskope-\(name)")
+        }
+        model.settings.scopes = ScopeKind.allCases
+        model.inspectorShown = true
+        await wait(2)
+        shot("empfangen-videoskope-alle-dunkel")
+        if let a = model.player.anc { log("Zusatzdaten: Timecode \(a.timecode ?? "–"), \(a.afd ?? "–"), Untertitel \(a.captions ?? "–")") } else { log("Zusatzdaten: keine") }
+        model.inspectorShown = false
+        model.settings.scopes = []
+        model.settings.showCaptions = false
         model.player.stop()
 
         // Senden (Unicast über Loopback, damit kein Netz nötig ist)
@@ -80,6 +97,14 @@ enum SnapshotRunner {
         shot("senden-aktiv-dunkel")
         if let st = s.stats { log(String(format: "Sender: %llu Bilder, %.0f Mbit/s, verspätet %llu, Fehler %llu %@", st.frames_sent, st.video_mbps, st.late_packets, st.send_errors, cString(st.last_error))) }
         if let m = s.message { log("Sender-Meldung: \(m)") }
+
+        s.faultLoss = 0.5
+        s.faultAudioOffset = 80
+        await wait(2)
+        shot("senden-fehler-dunkel")
+        if let st = s.stats { log("Fehlersimulation: ausgelassen Video \(st.dropped_video), Audio \(st.dropped_audio)") }
+        s.faultLoss = 0
+        s.faultAudioOffset = 0
 
         // Eigenen Strom empfangen
         var src = SavedSource(name: "Eigener 2110-Studio-Strom (Loopback)", origin: .sdp, videoSDP: s.videoSDP, audioSDP: s.audioSDP)
@@ -170,6 +195,28 @@ enum SnapshotRunner {
         model.analysis.selectedStream = AnalysisModel.network
         await wait(0.8)
         shot("analysieren-netz-hell")
+
+        // Vergleich: Beispielmitschnitt mit demselben Bild, zwei Bilder später
+        if let demo = ProcessInfo.processInfo.environment["ST2110_COMPARE_CAPTURE"], FileManager.default.fileExists(atPath: demo) {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(tr("Vor und nach dem Gerät.pcap"))
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.copyItem(at: URL(fileURLWithPath: demo), to: url)
+            model.analysis.open(url)
+            let n = model.analysis.entries.count
+            for _ in 0..<120 where model.analysis.entries.count == n || model.analysis.busyFile != nil { await wait(1) }
+            logAnalysis(model, "Vergleichsmitschnitt")
+            for (ap, name) in [(1, "hell"), (2, "dunkel")] {
+                model.settings.appearance = ap
+                await wait(0.5)
+                if ap == 1 { shot("analysieren-vergleich-uebersicht-hell") }
+                model.analysis.selectedStream = AnalysisModel.compare
+                for _ in 0..<60 where model.analysis.selected?.comparison?.result == nil && model.analysis.selected?.comparison?.error == nil { await wait(0.5) }
+                await wait(1)
+                shot("analysieren-vergleich-\(name)")
+            }
+            let c = model.analysis.selected?.comparison
+            log("Vergleich: " + (c?.result?.findings.map(\.text).joined(separator: " | ") ?? c?.error ?? "kein Ergebnis"))
+        }
 
         model.mode = .receive
         model.settings.appearance = 0

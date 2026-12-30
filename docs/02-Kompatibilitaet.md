@@ -29,7 +29,7 @@
 | 1080p23.98/24/29.97/30/59.94/60 | YCbCr 4:2:2 10 Bit | D, wird empfangen | nicht abgenommen; Hinweis in der App |
 | 720p50/59.94/60 | YCbCr 4:2:2 10 Bit | S (720p50) | nicht abgenommen |
 | 8 Bit 4:2:2 | YCbCr 4:2:2 8 Bit | D (Pfad implementiert) | |
-| **1080i50/59.94/60** | – | **nicht unterstützt** | Abhilfe: Am SDI-Quellgerät 1080p25 oder 1080p50 einstellen |
+| 1080i50/59.94/60 | YCbCr 4:2:2 10 Bit | **S** (Halbbilder verwoben, Anzeige mit Zeilenmittelung), H ausstehend | nicht abgenommen; Hinweis in der App. Im Zweifel am SDI-Quellgerät 1080p25 oder 1080p50 einstellen |
 | RGB 4:4:4 (bis 1080p30 laut Blackmagic) | – | **nicht unterstützt** | Abhilfe: Quellgerät auf YUV/YCbCr 4:2:2 stellen |
 | Blackmagic IP10, JPEG XS (ST 2110-22) | – | **nicht unterstützt** | beim 3x3G laut Hersteller nicht verwendet |
 
@@ -43,6 +43,16 @@
 | L16 | D (Pfad implementiert) |
 | AM824 (ST 2110-31) | nicht unterstützt |
 | Tatsächliche Senderkonfiguration des 3x3G (Kanalzahl/Paketzeit je Strom) | **H ausstehend** (Testplan T2) |
+
+**Zusatzdaten (ST 2110-40)**
+
+| Inhalt | Status |
+|---|---|
+| Timecode (ATC nach ST 12-2: LTC, VITC) | S, H ausstehend |
+| AFD und Bar Data (ST 2016-3) | S, H ausstehend |
+| Untertitel CEA-608 (Kanal CC1), auch in CEA-708-Paketen | S, H ausstehend |
+| Untertitel CEA-708 (DTVCC) | wird erkannt, Text nicht dekodiert |
+| Teletext-Untertitel (OP-47) | S, H ausstehend |
 
 ## 2.4 Erkennung und Steuerung
 

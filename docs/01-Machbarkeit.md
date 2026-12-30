@@ -56,7 +56,7 @@ Geprüft wurden:
 | Thema | Entscheidung |
 |---|---|
 | Video | Unkomprimiertes ST 2110-20, YCbCr 4:2:2 10 und 8 Bit, progressiv: **unterstützt**. Geprüfte Zielformate sind 1080p25 und 1080p50; 720p und 1080p mit anderen Bildraten werden empfangen, sind aber nicht abgenommen. |
-| 1080i, PsF | **Nicht unterstützt.** Der GStreamer-Depayloader `rtpvrawdepay` 1.28 meldet „interlaced formats not supported yet“ (im Binärcode nachgewiesen [G]). Die App erkennt das an der SDP und an den Paketköpfen (F-Bit) und meldet es mit Abhilfe: **Am SDI-Quellgerät ein progressives Format einstellen** (z. B. Kamera oder ATEM auf 1080p25/1080p50). Der 3x3G übernimmt das Format seines SDI-Eingangs; er hat keinen Formatwandler. |
+| 1080i | **Unterstützt, mit Hardware noch nicht geprüft.** Der GStreamer-Depayloader `rtpvrawdepay` 1.28 kann keine Halbbilder. Die App verwebt sie deshalb vorher selbst zu Vollbildern (F-Bit und Zeilennummer in den Paketköpfen) und zeigt sie nacheinander mit gemittelten Zwischenzeilen. |
 | RGB 4:4:4 | **Nicht unterstützt** (GStreamer kann nur RGB mit 8 Bit, ungeprüft). Meldung mit Abhilfe: Quellgerät auf YUV 4:2:2 stellen. |
 | IP10 / JPEG XS | Nicht unterstützt, wird erkannt und gemeldet. Für den 3x3G laut Hersteller nicht relevant. |
 | Audio | ST 2110-30 L24/L16, 1–64 Kanäle, Paketzeit beliebig (1 ms und 125 µs geprüft). Kanalzahl und Paketzeit werden aus der SDP übernommen und **an den empfangenen Paketen nachgemessen**. |
@@ -89,6 +89,6 @@ Geprüft wurden:
 
 Der Empfang von 1080p25/50, YCbCr 4:2:2 10 Bit, mit ST-2110-30-Audio vom 3x3G ist mit GStreamer unter macOS auf Apple Silicon **technisch machbar**. Es braucht weder Capture-Karte noch kostenpflichtige SDKs. Einschränkungen:
 
-* **1080i wird nicht unterstützt.** Am Quellgerät muss progressiv eingestellt sein.
+* 1080i wird empfangen, ist aber nur mit synthetischem Signal geprüft.
 * 1080p50 erzeugt ca. 2,2 Gbit/s und rund 190 000 Pakete pro Sekunde. Ob ein Mac mit Thunderbolt-10-GbE-Adapter das dauerhaft verlustfrei empfängt, hängt von Adapter und Treiber ab. macOS begrenzt den Socket-Puffer ohne Administratoreingriff auf 8 MB. **Das muss am Gerät gemessen werden** (Testplan T4).
 * Ohne Apple-Developer-Konto ist keine Notarisierung möglich. Der erste Start erfordert einmalig „Dennoch öffnen“.

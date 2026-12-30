@@ -20,6 +20,7 @@
  * ST 2110-21 sind Hardware-Zeitstempel (z. B. Capture-NIC, PTP-gesteuert) nötig.
  */
 #include "st2110analyze.h"
+#include "st2110anc.h"
 #include "st2110core.h"
 #include "st_internal.h"
 
@@ -107,7 +108,7 @@ typedef struct {
     uint32_t step_vals[8];
     uint32_t step_cnt[8];
     size_t psize_min, psize_max;
-    uint64_t srd_ok, srd_checked, markers;
+    uint64_t srd_ok, srd_checked, markers, anc_ok;
 
     /* Video je Bild */
     double f_first, f_last;
@@ -123,6 +124,7 @@ typedef struct {
     mstat pkts_per_frame, frame_dur_ms, first_pkt_ms, cmax, vrx_max, latency_ms, frame_ival_ms;
     uint64_t vrx_underflow_frames;
     int width, height, interlaced, pgroup;  /* erkannt */
+    int il_run;
     uint32_t px_seen_bytes, px_seen_px;
     double bucket, bucket_t;
     series s_latency, s_cinst, s_vrx, s_pkts, s_iat;
@@ -139,9 +141,7 @@ typedef struct {
     uint32_t audio_payload;
 
     /* ANC */
-    uint32_t did_sdid[16];
-    uint32_t did_cnt[16];
-    int did_n;
+    st_anc_decoder *anc;
 } stream;
 
 typedef struct {
@@ -181,6 +181,8 @@ struct st_analysis {
     int ts_resolution_ns;
     int software_capture;   /* Kommentar „2110 Studio Software-Mitschnitt“ */
     char comment[256];
+    st_rtp_fn hook;         /* gesetzt: Pakete nur durchreichen (st_capture_foreach) */
+    void *hook_user;
 };
 
 /* ------------------------------------------------------------------ */
@@ -252,9 +254,13 @@ static void close_frame(st_analysis *a, stream *s, int final)
     s->f_open = 0;
     if (final && !s->f_marker) return; /* unvollständiges letztes Bild am Mitschnittende */
     if (s->f_maxline > 0 && s->f_marker) {
-        s->height = s->f_interlace ? s->f_maxline * 2 : s->f_maxline;
+        /* Nur das zweite Halbbild trägt F = 1. Ob Zeilensprung vorliegt, entscheiden
+         * deshalb zwei aufeinanderfolgende Bilder zusammen. */
+        if (s->f_interlace) s->il_run = 2;
+        else if (s->il_run > 0) s->il_run--;
+        s->interlaced = s->il_run > 0;
+        s->height = s->interlaced ? s->f_maxline * 2 : s->f_maxline;
         if (s->f_maxpix > s->width) s->width = s->f_maxpix;
-        s->interlaced = s->f_interlace;
     }
     /* Das erste Bild beginnt fast immer mitten im Bild (Mitschnittstart, Einordnung
      * des Stroms nach 200 Paketen). Es zählt deshalb nicht in die Messung. */
@@ -433,34 +439,10 @@ static void handle_audio(st_analysis *a, stream *s, double t, size_t n, uint32_t
     if (fabs(lat) < 1e6) stat_add(&s->audio_latency_ms, lat);
 }
 
-static void handle_anc(stream *s, const uint8_t *pl, size_t n)
-{
-    /* ST 2110-40 / RFC 8331: ESN(2) Länge(2) ANC_Count(1) F+res(3), dann Pakete */
-    if (n < 8) return;
-    int count = pl[4];
-    const uint8_t *p = pl + 8, *end = pl + n;
-    for (int i = 0; i < count && p + 8 <= end; i++) {
-        /* C(1) Line(11) HOffset(12) S(1) StreamNum(7) = 32 Bit, dann DID(10) SDID(10) DataCount(10) ... */
-        uint64_t bits = (uint64_t)rd32(p + 4) << 32 | (p + 8 <= end ? 0 : 0);
-        uint32_t w = rd32(p + 4);
-        uint32_t did = (w >> 22) & 0xff, sdid = (w >> 12) & 0xff;
-        (void)bits;
-        uint32_t key = did << 8 | sdid;
-        int found = 0;
-        for (int k = 0; k < s->did_n; k++) if (s->did_sdid[k] == key) { s->did_cnt[k]++; found = 1; break; }
-        if (!found && s->did_n < 16) { s->did_sdid[s->did_n] = key; s->did_cnt[s->did_n++] = 1; }
-        uint32_t dc = (w >> 2) & 0xff;
-        size_t words = 3 + dc + 1;            /* DID, SDID, DC, UDW…, Checksum */
-        size_t bitsz = 32 + words * 10;
-        size_t bytes = (bitsz + 7) / 8;
-        bytes = (bytes + 3) & ~(size_t)3;     /* auf 32 Bit aufgefüllt */
-        p += bytes;
-    }
-}
-
 static void handle_rtp(st_analysis *a, uint32_t src, uint32_t dst, uint16_t sp, uint16_t dp,
                        const uint8_t *u, size_t n, double t)
 {
+    if (a->hook) { a->hook(a->hook_user, src, dst, sp, dp, u, n, t); return; }
     if (n < 12 || (u[0] >> 6) != 2) return;
     size_t off = 12 + 4u * (u[0] & 0x0f);
     if (u[0] & 0x10) {
@@ -502,11 +484,15 @@ static void handle_rtp(st_analysis *a, uint32_t src, uint32_t dst, uint16_t sp, 
         s->srd_checked++;
         int len = rd16(u + off + 2), line = (u[off + 4] & 0x7f) << 8 | u[off + 5];
         if (len > 0 && (size_t)len + 8 <= pl && line < 4400) s->srd_ok++;
+        /* RFC 8331: Längenfeld passt genau, reservierte Bits sind 0 */
+        if ((size_t)len + 8 == pl && (u[off + 5] & 0x3f) == 0 && u[off + 6] == 0 && u[off + 7] == 0) s->anc_ok++;
     }
     /* Klassifikation (SDP hat Vorrang) */
     if (s->k == K_UNKNOWN) {
         if (s->sdp_index >= 0) {
             s->k = s->sdp.kind == ST_MEDIA_VIDEO ? K_VIDEO : s->sdp.kind == ST_MEDIA_AUDIO ? K_AUDIO : K_ANC;
+        } else if (s->packets >= 5 && s->anc_ok == s->packets) {
+            s->k = K_ANC;
         } else if (s->packets >= 200) {
             double ppt = (double)s->packets / (double)(s->ts_changes + 1);
             if (ppt >= 4 && s->srd_ok > s->srd_checked * 9 / 10) s->k = K_VIDEO;
@@ -548,7 +534,8 @@ static void handle_rtp(st_analysis *a, uint32_t src, uint32_t dst, uint16_t sp, 
         handle_audio(a, s, t, pl, ts);
         if (s->ts_changes > 0) stat_add(&s->ptime_ms, (double)mode_step(s) / ((s->sdp_index >= 0 && s->sdp.clock_rate) ? s->sdp.clock_rate : 48000) * 1000.0);
     } else if (s->k == K_ANC) {
-        handle_anc(s, u + off, pl);
+        if (!s->anc) s->anc = st_anc_decoder_new();
+        if (s->anc) st_anc_decode(s->anc, u + off, pl, marker);
     }
 }
 
@@ -1004,13 +991,25 @@ static void build_json(st_analysis *a)
             g_string_append(g, "}},");
             if (s->tsdf_us.n) add_finding(f, &nf, 0, "TS-DF max. %.0f µs (Paketzeit %.3f ms).", s->tsdf_us.max, step * 1000.0 / rate);
         } else if (s->k == K_ANC) {
-            g_string_append(g, "\"anc\":{\"did_sdid\":[");
-            for (int k = 0; k < s->did_n; k++) {
-                g_string_append_printf(g, "%s{\"did\":%u,\"sdid\":%u,\"count\":%u}", k ? "," : "", s->did_sdid[k] >> 8, s->did_sdid[k] & 0xff, s->did_cnt[k]);
-                const char *what = s->did_sdid[k] == 0x6060 ? "Timecode (ATC, ST 12-2)" : s->did_sdid[k] == 0x6101 ? "Untertitel (CEA-708)" :
-                                   s->did_sdid[k] == 0x6102 ? "Untertitel (CEA-608)" : s->did_sdid[k] == 0x4105 ? "AFD/Bar Data" : NULL;
-                if (what) add_finding(f, &nf, 0, "%s enthalten.", what);
+            st_anc_info in;
+            memset(&in, 0, sizeof in);
+            if (s->anc) st_anc_get(s->anc, &in);
+            g_string_append(g, "\"anc\":{\"timecode\":");
+            js_str(g, in.has_timecode & 1 ? in.ltc : in.vitc);
+            g_string_append(g, ",\"captions\":");
+            js_str(g, in.cc_text);
+            g_string_append(g, ",\"teletext\":");
+            js_str(g, in.teletext_text);
+            g_string_append(g, ",\"did_sdid\":[");
+            for (int k = 0; k < in.n_items; k++) {
+                const char *what = st_anc_name(in.items[k].did, in.items[k].sdid);
+                g_string_append_printf(g, "%s{\"did\":%d,\"sdid\":%d,\"count\":%llu}", k ? "," : "", in.items[k].did, in.items[k].sdid,
+                                       (unsigned long long)in.items[k].count);
+                if (what && nf < 12) add_finding(f, &nf, 0, "%s enthalten.", what);
             }
+            if (in.has_afd) add_finding(f, &nf, 0, "AFD %d: %s.", in.afd_code, st_afd_name(in.afd_code, in.afd_wide));
+            if (in.timecode_jumps) add_finding(f, &nf, 1, "Timecode springt %llu-mal.", (unsigned long long)in.timecode_jumps);
+            if (in.checksum_errors) add_finding(f, &nf, 2, "%llu Zusatzdatenpakete mit falscher Prüfsumme.", (unsigned long long)in.checksum_errors);
             g_string_append(g, "]},");
         }
         g_string_append(g, "\"findings\":[");
@@ -1054,6 +1053,30 @@ static void build_json(st_analysis *a)
     a->json = g_string_free(g, FALSE);
 }
 
+static int read_file(st_analysis *a, FILE *f, const uint8_t *hdr, long fsize, st_progress_fn prog, void *user, char *err, size_t el)
+{
+    if (rd32le(hdr) != 0x0A0D0D0A) return read_pcap(a, f, hdr, fsize, prog, user, err, el);
+    fseek(f, 0, SEEK_SET);
+    return read_pcapng(a, f, fsize, prog, user, err, el);
+}
+
+int st_capture_foreach(const char *path, st_rtp_fn fn, void *fn_user, int (*prog)(void *, double), void *user, char *err, size_t el)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) { snprintf(err, el, "Datei nicht lesbar: %s", path); return -1; }
+    struct stat sb;
+    long fsize = stat(path, &sb) == 0 ? (long)sb.st_size : 0;
+    uint8_t hdr[24];
+    if (fread(hdr, 1, 24, f) != 24) { fclose(f); snprintf(err, el, "Datei zu kurz."); return -1; }
+    st_analysis *a = calloc(1, sizeof *a);
+    a->hook = fn;
+    a->hook_user = fn_user;
+    int rc = read_file(a, f, hdr, fsize, prog, user, err, el);
+    fclose(f);
+    free(a);
+    return rc;
+}
+
 st_analysis *st_analyze_file(const char *path, const char *const *sdps, st_progress_fn prog, void *user, char *err, size_t el)
 {
     FILE *f = fopen(path, "rb");
@@ -1071,13 +1094,7 @@ st_analysis *st_analyze_file(const char *path, const char *const *sdps, st_progr
             for (int k = 0; k < n && a->n_sdps < 32; k++) a->sdps[a->n_sdps++] = m[k];
         }
     }
-    int rc;
-    if (rd32le(hdr) == 0x0A0D0D0A) {
-        fseek(f, 0, SEEK_SET);
-        rc = read_pcapng(a, f, fsize, prog, user, err, el);
-    } else {
-        rc = read_pcap(a, f, hdr, fsize, prog, user, err, el);
-    }
+    int rc = read_file(a, f, hdr, fsize, prog, user, err, el);
     fclose(f);
     if (rc != 0) { st_analysis_free(a); return NULL; }
     if (a->total_packets == 0) { snprintf(err, el, "Der Mitschnitt enthält keine Pakete."); st_analysis_free(a); return NULL; }
@@ -1122,6 +1139,7 @@ void st_analysis_free(st_analysis *a)
         stream *s = a->streams[i];
         free(s->arr);
         free(s->thumb_buf);
+        st_anc_decoder_free(s->anc);
         series_free(&s->s_latency); series_free(&s->s_cinst); series_free(&s->s_vrx);
         series_free(&s->s_pkts); series_free(&s->s_iat); series_free(&s->s_tsdf);
         free(s);

@@ -16,6 +16,16 @@ final class VideoFrameSink: @unchecked Sendable {
         var bt601: Bool
         var fullRange: Bool
         var serial: UInt64
+        /// Zwei verwobene Halbbilder (gerade Zeilen zuerst)
+        var interlaced = false
+        var duration: Double = 0
+        var arrival: CFTimeInterval = 0
+
+        /// Welche Zeilen jetzt zu zeigen sind: 0 = alle, 1 = erstes, 2 = zweites Halbbild
+        func field(at now: CFTimeInterval) -> UInt32 {
+            guard interlaced else { return 0 }
+            return now - arrival < (duration > 0 ? duration : 0.04) / 2 ? 1 : 2
+        }
     }
 
     let device: MTLDevice?
@@ -57,7 +67,8 @@ final class VideoFrameSink: @unchecked Sendable {
         latestIndex = w
         latest = Frame(buffer: buf, width: Int(f.width), height: Int(f.height), stride: Int(f.stride),
                        pixfmt: f.pixfmt.rawValue, bt601: f.colorimetry_bt601 != 0, fullRange: f.full_range != 0,
-                       serial: serial)
+                       serial: serial, interlaced: f.interlaced != 0, duration: Double(f.duration_ns) / 1e9,
+                       arrival: CACurrentMediaTime())
         lastFrameTime = CFAbsoluteTimeGetCurrent()
         framesReceived += 1
         lastSize = (Int(f.width), Int(f.height))
@@ -82,6 +93,18 @@ final class VideoFrameSink: @unchecked Sendable {
         latestIndex = -1
         lastFrameTime = 0
         lock.unlock()
+    }
+
+    /// Kopie des neuesten Bildes für die Videoskope, nur wenn es neuer als `serial` ist.
+    func copyLatest(after serial: UInt64, into data: inout [UInt8]) -> Frame? {
+        guard let f = beginRead() else { endRead(); return nil }
+        defer { endRead() }
+        guard f.serial != serial else { return nil }
+        let n = f.stride * f.height
+        guard n > 0, n <= f.buffer.length else { return nil }
+        if data.count != n { data = [UInt8](repeating: 0, count: n) }
+        data.withUnsafeMutableBytes { $0.baseAddress!.copyMemory(from: f.buffer.contents(), byteCount: n) }
+        return f
     }
 
     /// CPU-Umrechnung des neuesten Bildes (nur für Bildschirmfotos/Vorschau).
@@ -135,6 +158,7 @@ final class VideoRenderer: NSObject, MTKViewDelegate {
     private var sampler: MTLSamplerState?
     private var texture: MTLTexture?
     private var lastSerial: UInt64 = 0
+    private var lastField: UInt32 = 0
     private var needsRedraw = true
     var pixelExact = false { didSet { needsRedraw = true } }
     private(set) var setupError: String?
@@ -201,7 +225,9 @@ final class VideoRenderer: NSObject, MTKViewDelegate {
         lastDrawableSize = view.drawableSize
         let frame = sink.beginRead()
         defer { sink.endRead() }
-        let isNew = frame.map { $0.serial != lastSerial } ?? false
+        // Zeilensprung: erst das eine, nach der halben Bilddauer das andere Halbbild
+        let field = frame?.field(at: CACurrentMediaTime()) ?? 0
+        let isNew = frame.map { $0.serial != lastSerial || field != lastField } ?? false
         if !isNew && !needsRedraw && frame != nil { return }
         guard let rpd = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
               let cmd = queue.makeCommandBuffer() else { skippedNoDrawable += 1; return }
@@ -209,6 +235,7 @@ final class VideoRenderer: NSObject, MTKViewDelegate {
 
         if let f = frame, isNew {
             lastSerial = f.serial
+            lastField = field
             if texture == nil || texture!.width != f.width || texture!.height != f.height {
                 let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: f.width,
                                                                   height: f.height, mipmapped: false)
@@ -218,7 +245,7 @@ final class VideoRenderer: NSObject, MTKViewDelegate {
             }
             if let tex = texture, let enc = cmd.makeComputeCommandEncoder() {
                 var p = DecodeParams(width: UInt32(f.width), height: UInt32(f.height), stride: UInt32(f.stride),
-                                     pixfmt: f.pixfmt, bt601: f.bt601 ? 1 : 0, full: f.fullRange ? 1 : 0)
+                                     pixfmt: f.pixfmt, bt601: f.bt601 ? 1 : 0, full: f.fullRange ? 1 : 0, field: field)
                 enc.setComputePipelineState(decodePSO)
                 enc.setBuffer(f.buffer, offset: 0, index: 0)
                 enc.setBytes(&p, length: MemoryLayout<DecodeParams>.stride, index: 1)
@@ -265,13 +292,14 @@ final class VideoRenderer: NSObject, MTKViewDelegate {
         var pixfmt: UInt32
         var bt601: UInt32
         var full: UInt32
+        var field: UInt32
     }
 
     static let shaderSource = """
     #include <metal_stdlib>
     using namespace metal;
 
-    struct Params { uint width; uint height; uint stride; uint pixfmt; uint bt601; uint full; };
+    struct Params { uint width; uint height; uint stride; uint pixfmt; uint bt601; uint full; uint field; };
 
     static float3 ycbcr_to_rgb(float y, float cb, float cr, constant Params &p, float maxv) {
         float yo, ys, co, cs;
@@ -310,6 +338,17 @@ final class VideoRenderer: NSObject, MTKViewDelegate {
         }
     }
 
+    static void decode_pair(device const uchar *src, constant Params &p, uint gx, uint y,
+                            thread float3 &a, thread float3 &b) {
+        float cb, y0, cr, y1;
+        load_group(src, p, gx, y, cb, y0, cr, y1);
+        float cb2 = cb, cr2 = cr, dummy0, dummy1;
+        if (gx * 2 + 2 < p.width) load_group(src, p, gx + 1, y, cb2, dummy0, cr2, dummy1);
+        float maxv = (p.pixfmt == 1) ? 1023.0 : 255.0;
+        a = ycbcr_to_rgb(y0, cb, cr, p, maxv);
+        b = ycbcr_to_rgb(y1, 0.5 * (cb + cb2), 0.5 * (cr + cr2), p, maxv);
+    }
+
     kernel void decode_ycbcr422(device const uchar *src [[buffer(0)]],
                                 constant Params &p [[buffer(1)]],
                                 texture2d<half, access::write> dst [[texture(0)]],
@@ -317,13 +356,19 @@ final class VideoRenderer: NSObject, MTKViewDelegate {
         uint x = gid.x * 2;
         uint y = gid.y;
         if (x >= p.width || y >= p.height) return;
-        float cb, y0, cr, y1;
-        load_group(src, p, gid.x, y, cb, y0, cr, y1);
-        float cb2 = cb, cr2 = cr, dummy0, dummy1;
-        if (x + 2 < p.width) load_group(src, p, gid.x + 1, y, cb2, dummy0, cr2, dummy1);
-        float maxv = (p.pixfmt == 1) ? 1023.0 : 255.0;
-        float3 a = ycbcr_to_rgb(y0, cb, cr, p, maxv);
-        float3 b = ycbcr_to_rgb(y1, 0.5 * (cb + cb2), 0.5 * (cr + cr2), p, maxv);
+        float3 a, b;
+        if (p.field != 0 && (y & 1) != p.field - 1) {
+            // Zeile gehört zum anderen Halbbild: aus den Nachbarzeilen mitteln
+            uint above = y > 0 ? y - 1 : y + 1;
+            uint below = y + 1 < p.height ? y + 1 : above;
+            float3 a2, b2;
+            decode_pair(src, p, gid.x, above, a, b);
+            decode_pair(src, p, gid.x, below, a2, b2);
+            a = 0.5 * (a + a2);
+            b = 0.5 * (b + b2);
+        } else {
+            decode_pair(src, p, gid.x, y, a, b);
+        }
         dst.write(half4(half3(a), 1.0h), uint2(x, y));
         if (x + 1 < p.width) dst.write(half4(half3(b), 1.0h), uint2(x + 1, y));
     }

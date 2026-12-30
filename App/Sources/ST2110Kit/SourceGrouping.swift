@@ -12,6 +12,8 @@ public struct DiscoveredSource: Identifiable, Hashable, Sendable {
     public var videoFlow: NMOSFlow?
     public var audio: [NMOSSender]
     public var audioFlows: [String: NMOSFlow]
+    /// Zusatzdaten (ST 2110-40) derselben Gruppe
+    public var data: NMOSSender? = nil
     public var apiBase: URL
     public var connectionAPI: URL?
     public var host: String?
@@ -24,7 +26,8 @@ public struct DiscoveredSource: Identifiable, Hashable, Sendable {
         if let w = f.frame_width, let h = f.frame_height { s += "\(w)×\(h)" }
         s += f.isInterlaced ? "i" : "p"
         if let r = f.grain_rate {
-            let v = r.value
+            // Zeilensprung wie üblich mit der Halbbildrate, z. B. 1080i50
+            let v = f.isInterlaced ? r.value * 2 : r.value
             s += v == v.rounded() ? "\(Int(v))" : String(format: "%.2f", v)
         }
         if let bd = f.components?.first?.bit_depth { s += ", \(bd) Bit" }
@@ -61,11 +64,11 @@ public enum SourceGrouping {
             let nodeLabel = node?.label ?? node?.hostname ?? ""
             let host = node?.api?.endpoints?.first?.host ?? inv.baseURL.host
 
-            var groups: [String: (video: [NMOSSender], audio: [NMOSSender], certain: Bool)] = [:]
+            var groups: [String: (video: [NMOSSender], audio: [NMOSSender], data: [NMOSSender], certain: Bool)] = [:]
             var order: [String] = []
             for s in senders.sorted(by: { ($0.label ?? "") < ($1.label ?? "") }) {
                 let fmt = format(s)
-                guard fmt == .video || fmt == .audio else { continue }
+                guard fmt == .video || fmt == .audio || fmt == .data else { continue }
                 var key: String
                 var certain = false
                 if let hint = s.groupHints.first {
@@ -76,12 +79,17 @@ public enum SourceGrouping {
                 } else {
                     key = s.id
                 }
-                if groups[key] == nil { groups[key] = ([], [], certain); order.append(key) }
-                if fmt == .video { groups[key]!.video.append(s) } else { groups[key]!.audio.append(s) }
+                if groups[key] == nil { groups[key] = ([], [], [], certain); order.append(key) }
+                switch fmt {
+                case .video: groups[key]!.video.append(s)
+                case .audio: groups[key]!.audio.append(s)
+                default: groups[key]!.data.append(s)
+                }
                 groups[key]!.certain = groups[key]!.certain || certain
             }
             for key in order {
-                guard let g = groups[key] else { continue }
+                // Zusatzdaten allein ergeben keine Quelle
+                guard let g = groups[key], !g.video.isEmpty || !g.audio.isEmpty else { continue }
                 // Mehrere Videos in einer Gruppe: einzeln anbieten
                 let videos: [NMOSSender?] = g.video.isEmpty ? [nil] : g.video
                 for v in videos {
@@ -104,6 +112,7 @@ public enum SourceGrouping {
                         videoFlow: v?.flow_id.flatMap { flows[$0] },
                         audio: g.audio,
                         audioFlows: aFlows,
+                        data: g.data.first,
                         apiBase: inv.baseURL,
                         connectionAPI: dev?.connectionAPI,
                         host: host,
