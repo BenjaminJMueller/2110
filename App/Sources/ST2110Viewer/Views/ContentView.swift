@@ -210,9 +210,11 @@ struct AnalysisSidebar: View {
                                     .tag("s|\(e.id.uuidString)|\(st.key)")
                             }
                             if r.canCompare, !a.isLive(e) {
-                                Label { Text("Ströme vergleichen") } icon: {
-                                    Image(systemName: "square.split.2x1").foregroundStyle(.secondary)
+                                HStack(spacing: 8) {
+                                    Image(systemName: "square.split.2x1").foregroundStyle(.secondary).frame(width: 18)
+                                    Text("Ströme vergleichen")
                                 }
+                                .accessibilityElement(children: .combine)
                                 .tag("s|\(e.id.uuidString)|\(AnalysisModel.compare)")
                             }
                             HStack(spacing: 8) {

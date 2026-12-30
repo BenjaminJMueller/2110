@@ -32,7 +32,7 @@ struct ControlBar: View {
 
                     StatusPill(dotOnly: width < 560)
 
-                    if width >= 620, let t = p.anc?.timecode, p.isActive {
+                    if width >= 900, let t = p.anc?.timecode, p.isActive {
                         Text(verbatim: t).font(.callout.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
                             .help("Timecode aus den Zusatzdaten (ST 2110-40)")
                             .accessibilityLabel("Timecode")

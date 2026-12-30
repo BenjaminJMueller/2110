@@ -400,7 +400,7 @@
  "Fehler aktiv": "Errors active",
  "Fehler aktiv, bisher %@ Pakete ausgelassen": "Errors active, %@ packets dropped so far",
  "Fehler in %@: %@": "Error in %@: %@",
- "Fehler senden": "Send errors",
+ "Fehler senden": "Simulate errors",
  "Fehler, neuer Versuch folgt": "Error, retrying",
  "Fehler: ": "Error: ",
  "Fehler: %@": "Error: %@",

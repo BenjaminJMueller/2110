@@ -41,7 +41,7 @@ Das Wellen-Symbol in der Leiste blendet Messbilder unter dem Video ein. Gemessen
 
 ## Timecode, Untertitel und AFD
 
-Gehört zur Quelle ein Strom nach ST 2110-40, empfängt die App ihn mit. Der Timecode steht in der Leiste, alles Weitere unter **Diagnose › Zusatzdaten**: Untertitel (CEA-608, Teletext nach OP-47), Bildformat (AFD) und die enthaltenen Datenarten. Bei NMOS-Quellen geschieht das von selbst; bei SDP-Dateien die Zusatzdaten-SDP mit ins Fenster ziehen oder im Fenster „Neue Quelle“ unter „Zusatzdaten“ eintragen.
+Gehört zur Quelle ein Strom nach ST 2110-40, empfängt die App ihn mit. Der Timecode steht bei genügend Fensterbreite in der Leiste, alle Zusatzdaten unter **Diagnose › Zusatzdaten**: Untertitel (CEA-608, Teletext nach OP-47), Bildformat (AFD) und die enthaltenen Datenarten. Bei NMOS-Quellen geschieht das von selbst; bei SDP-Dateien die Zusatzdaten-SDP mit ins Fenster ziehen oder im Fenster „Neue Quelle“ unter „Zusatzdaten“ eintragen.
 
 ## Ausgabe auf einem zweiten Bildschirm
 

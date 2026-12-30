@@ -43,7 +43,7 @@ The wave symbol in the bar shows scopes below the video. They measure the receiv
 
 ## Timecode, captions and AFD
 
-If the source includes an ST 2110-40 stream, the app receives it too. The timecode appears in the bar, everything else under **Diagnostics › Ancillary data**: captions (CEA-608, OP-47 teletext), picture format (AFD) and the data types present. This happens automatically with NMOS sources; with SDP files, drag the ancillary data SDP into the window as well or enter it under “Ancillary data” in the “New Source” window.
+If the source includes an ST 2110-40 stream, the app receives it too. The timecode appears in the bar if the window is wide enough, all ancillary data under **Diagnostics › Ancillary data**: captions (CEA-608, OP-47 teletext), picture format (AFD) and the data types present. This happens automatically with NMOS sources; with SDP files, drag the ancillary data SDP into the window as well or enter it under “Ancillary data” in the “New Source” window.
 
 ## Output on a second display
 
@@ -51,7 +51,7 @@ Connect a monitor or projector and choose “Extend” (not “Mirror”) in *Sy
 
 ## Send
 
-Choose **Send** in the toolbar (⌘2). Pick a test pattern, lip-sync test, video file or camera on the left or in the “Source” card, set format and destination, then click **Start Sending** (⌘↩). Under “Receivers” you can connect a Blackmagic output directly; otherwise select the 2110 Studio stream on the device. Under “Send errors” you can set packet loss and audio offset to show their effect. Details: [Sending](sending.md).
+Choose **Send** in the toolbar (⌘2). Pick a test pattern, lip-sync test, video file or camera on the left or in the “Source” card, set format and destination, then click **Start Sending** (⌘↩). Under “Receivers” you can connect a Blackmagic output directly; otherwise select the 2110 Studio stream on the device. Under “Simulate errors” you can set packet loss and audio offset to show their effect. Details: [Sending](sending.md).
 
 ## Analyze
 
