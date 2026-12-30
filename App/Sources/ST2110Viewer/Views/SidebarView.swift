@@ -157,13 +157,7 @@ private struct DiscoveredRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Spacer()
-            if source.videoFlow?.isInterlaced == true {
-                Image(systemName: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-                    .help("Zeilensprungformat wird nicht unterstützt. Am SDI-Quellgerät ein progressives Format einstellen.")
-                    .accessibilityLabel("Format nicht unterstützt")
-            }
+            Spacer(minLength: 0)
         }
         .contextMenu {
             if source.audio.count > 1 || !otherAudio.isEmpty {

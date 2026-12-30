@@ -209,6 +209,12 @@ struct AnalysisSidebar: View {
                                 StreamRow(stream: st, missing: a.isLive(e) && a.liveMissing.contains(st.key))
                                     .tag("s|\(e.id.uuidString)|\(st.key)")
                             }
+                            if r.canCompare, !a.isLive(e) {
+                                Label { Text("Ströme vergleichen") } icon: {
+                                    Image(systemName: "square.split.2x1").foregroundStyle(.secondary)
+                                }
+                                .tag("s|\(e.id.uuidString)|\(AnalysisModel.compare)")
+                            }
                             HStack(spacing: 8) {
                                 Image(systemName: "clock.arrow.2.circlepath").foregroundStyle(.secondary).frame(width: 18)
                                 Text("PTP und IGMP")

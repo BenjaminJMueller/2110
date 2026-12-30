@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import ST2110Core
+import ST2110Kit
 
 /// Bericht des Analysators (JSON aus st_analysis_json).
 struct AnalysisReport: Decodable {
@@ -40,6 +41,7 @@ struct AnalysisReport: Decodable {
     struct Anc: Decodable {
         struct D: Decodable, Hashable { let did: Int; let sdid: Int; let count: Int }
         let did_sdid: [D]
+        let timecode: String?, captions: String?, teletext: String?
     }
     struct Stream: Decodable, Identifiable {
         let index: Int
@@ -72,7 +74,9 @@ struct AnalysisReport: Decodable {
         }
         var summary: String {
             if let v = video, v.width > 0 {
-                let f = (v.fps ?? 0).rounded() == (v.fps ?? 0) ? String(Int(v.fps ?? 0)) : String(format: "%.2f", v.fps ?? 0)
+                // Zeilensprung wie üblich mit der Halbbildrate, z. B. 1080i50
+                let r = (v.fps ?? 0) * (v.interlaced ? 2 : 1)
+                let f = r.rounded() == r ? String(Int(r)) : String(format: "%.2f", r)
                 return "\(v.width)×\(v.height)\(v.interlaced ? "i" : "p")\(f)"
             }
             if let a = audio { return "\(a.channels) Kanäle, \(String(format: "%g", a.ptime_ms ?? 0)) ms" }
@@ -105,6 +109,13 @@ struct AnalysisReport: Decodable {
         streams.sorted { ($0.kindOrder, $0.destination) < ($1.kindOrder, $1.destination) }
     }
     var defaultSelection: String? { orderedStreams.first?.key }
+
+    /// Ströme, zu denen es einen zweiten gleicher Art gibt
+    func comparable(_ kind: String) -> [Stream] {
+        let s = orderedStreams.filter { $0.kind == kind && ($0.video.map { $0.width > 0 } ?? ($0.audio != nil)) }
+        return s.count >= 2 ? s : []
+    }
+    var canCompare: Bool { !comparable("video").isEmpty || !comparable("audio").isEmpty }
 }
 
 struct AnalysisError: LocalizedError { let errorDescription: String? }
@@ -125,6 +136,15 @@ final class AnalysisModel {
         var report: AnalysisReport?
         var thumbnails: [String: NSImage] = [:]
         var error: String?
+        var comparison: ComparisonState?
+    }
+
+    /// Auswahl und Ergebnis des Stromvergleichs in einem Mitschnitt
+    struct ComparisonState {
+        var a: String, b: String        // Stream.key
+        var progress: Double?
+        var result: StreamComparison?
+        var error: String?
     }
 
     private(set) var entries: [Entry] = []
@@ -132,6 +152,7 @@ final class AnalysisModel {
     /// Schlüssel des gewählten Stroms (Stream.key) oder `AnalysisModel.network`.
     var selectedStream: String?
     static let network = "netz"
+    static let compare = "vergleich"
     private(set) var progress: Double?
     private(set) var busyFile: String?
     var sdpTexts: [String] = []
@@ -229,7 +250,7 @@ final class AnalysisModel {
         selectedID = nil
         let id = UUID()
         liveID = id
-        let sdps = [model.player.current?.videoSDP, model.player.current?.audioSDP].compactMap { $0 }
+        let sdps = [model.player.current?.videoSDP, model.player.current?.audioSDP, model.player.current?.dataSDP].compactMap { $0 }
         let name = (model.player.current?.name ?? "Empfang")
         liveTask = Task { [weak self] in
             let dir = FileManager.default.temporaryDirectory.appendingPathComponent("2110-Studio-Live", isDirectory: true)
@@ -276,7 +297,96 @@ final class AnalysisModel {
 
     func isLive(_ e: Entry) -> Bool { e.id == liveID && liveRunning }
 
-    func open(_ url: URL) {
+    // MARK: Ströme vergleichen
+
+    /// Vergleicht zwei Ströme eines Mitschnitts; ohne Angabe die ersten beiden gleicher Art.
+    func compare(_ id: UUID, a: String? = nil, b: String? = nil) {
+        guard let i = entries.firstIndex(where: { $0.id == id }), let r = entries[i].report else { return }
+        let list = r.comparable("video").isEmpty ? r.comparable("audio") : r.comparable("video")
+        guard let keyA = a ?? list.first?.key, let keyB = b ?? list.first(where: { $0.key != keyA })?.key,
+              let sa = r.streams.first(where: { $0.key == keyA }), let sb = r.streams.first(where: { $0.key == keyB }) else { return }
+        entries[i].comparison = ComparisonState(a: keyA, b: keyB, progress: 0)
+        let url = entries[i].url
+        func update(_ change: (inout ComparisonState) -> Void) {
+            // Nur übernehmen, wenn inzwischen nichts anderes gewählt wurde
+            guard let k = entries.firstIndex(where: { $0.id == id }), var c = entries[k].comparison, c.a == keyA, c.b == keyB else { return }
+            change(&c)
+            entries[k].comparison = c
+        }
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                AnalysisModel.compareStreams(url: url, sa, sb) { p in
+                    Task { @MainActor in update { if $0.progress != nil { $0.progress = p } } }
+                }
+            }.value
+            update {
+                $0.progress = nil
+                switch result {
+                case .success(let c): $0.result = c
+                case .failure(let e): $0.error = e.localizedDescription
+                }
+            }
+        }
+    }
+
+    nonisolated private static func compareStreams(url: URL, _ a: AnalysisReport.Stream, _ b: AnalysisReport.Stream,
+                                                   progress: @escaping (Double) -> Void) -> Result<StreamComparison, Error> {
+        var free_: [UnsafeMutablePointer<CChar>?] = []
+        defer { free_.forEach { free($0) } }
+        func c(_ s: String) -> UnsafePointer<CChar>? {
+            let p = strdup(s)
+            free_.append(p)
+            return p.map { UnsafePointer($0) }
+        }
+        func side(_ s: AnalysisReport.Stream) -> st_compare_stream {
+            var o = st_compare_stream()
+            o.path = c(url.path)
+            o.source = c(s.source)
+            o.destination = c(s.destination)
+            if let v = s.video {
+                o.width = Int32(v.width); o.height = Int32(v.height)
+                o.pgroup = Int32(v.pgroup_bytes); o.interlaced = v.interlaced ? 1 : 0
+            }
+            if let x = s.audio { o.channels = Int32(x.channels); o.bytes_per_sample = Int32(x.bytes_per_sample) }
+            return o
+        }
+        var sa = side(a), sb = side(b)
+        let box = ProgressBox(progress)
+        var err = [CChar](repeating: 0, count: 512)
+        let js = withExtendedLifetime(box) {
+            st_compare_streams(&sa, &sb, a.kind == "audio" ? 1 : 0, { u, f in
+                let b = Unmanaged<ProgressBox>.fromOpaque(u!).takeUnretainedValue()
+                if f - b.last >= 0.01 || f >= 1 { b.last = f; b.fn(f) }
+                return 0
+            }, Unmanaged.passUnretained(box).toOpaque(), &err, err.count)
+        }
+        guard let js else { return .failure(AnalysisError(errorDescription: String(cString: err))) }
+        defer { st_string_free(js) }
+        do {
+            return .success(try JSONDecoder().decode(StreamComparison.self, from: Data(String(cString: js).utf8)))
+        } catch {
+            return .failure(AnalysisError(errorDescription: "Bericht nicht lesbar: \(error.localizedDescription)"))
+        }
+    }
+
+    /// Schneidet mehrere Ströme gemeinsam mit (blockiert, daher abseits des Hauptthreads aufrufen).
+    nonisolated static func capture(_ media: [st_sdp_media], interface: InterfaceSnapshot?, useSourceFilter: Bool, seconds: Double,
+                                    to url: URL, progress: @escaping (Double) -> Void) -> String? {
+        let box = ProgressBox(progress)
+        var err = [CChar](repeating: 0, count: 512)
+        let rc = withExtendedLifetime(box) {
+            st_capture_streams(media, Int32(media.count), interface?.name ?? "", interface?.ipv4 ?? "", useSourceFilter ? 1 : 0,
+                               seconds, url.path, { u, f in
+                let b = Unmanaged<ProgressBox>.fromOpaque(u!).takeUnretainedValue()
+                if f - b.last >= 0.01 || f >= 1 { b.last = f; b.fn(f) }
+                return 0
+            }, Unmanaged.passUnretained(box).toOpaque(), &err, err.count)
+        }
+        return rc == 0 ? nil : String(cString: err)
+    }
+
+    /// `compare`: Zieladressen („Adresse:Port“) zweier Ströme, die danach gleich verglichen werden.
+    func open(_ url: URL, compare: (String, String)? = nil) {
         let access = url.startAccessingSecurityScopedResource()
         busyFile = url.lastPathComponent
         progress = 0
@@ -303,6 +413,14 @@ final class AnalysisModel {
                 self.selectedStream = nil
                 self.progress = nil
                 self.busyFile = nil
+                if let compare, let r = e.report {
+                    let known = r.comparable("video") + r.comparable("audio")
+                    if let a = known.first(where: { $0.destination == compare.0 }),
+                       let b = known.first(where: { $0.destination == compare.1 && $0.key != a.key }) {
+                        self.selectedStream = Self.compare
+                        self.compare(e.id, a: a.key, b: b.key)
+                    }
+                }
             }
         }
     }

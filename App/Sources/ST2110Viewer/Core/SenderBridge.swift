@@ -60,5 +60,10 @@ final class CoreSender: @unchecked Sendable {
         st_sender_push_audio(h, samples, Int32(frames), Int32(channels))
     }
 
+    /// Fehlersimulation: Paketverlust in Prozent, Versatz der Audio-Zeitstempel in ms (positiv = Ton später)
+    func setFaults(lossPercent: Double, audioOffsetMs: Int) {
+        if let h = handle { st_sender_set_faults(h, lossPercent, Int32(audioOffsetMs)) }
+    }
+
     func clearSource() { if let h = handle { st_sender_clear_source(h) } }
 }

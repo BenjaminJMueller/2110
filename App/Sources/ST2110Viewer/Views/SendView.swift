@@ -81,6 +81,8 @@ struct SendView: View {
                     .transition(.opacity)
                 }
 
+                FaultCard(sender: s)
+
                 card("Empfänger") {
                     HStack {
                         Label("Dieser Mac", systemImage: "laptopcomputer").font(.callout)
@@ -356,6 +358,71 @@ struct SendView: View {
     }
 }
 
+
+/// Fehler gezielt senden: zeigt, wie sich Paketverlust und Tonversatz beim Empfänger auswirken.
+private struct FaultCard: View {
+    @Bindable var sender: SenderController
+
+    /// Regler mit feiner Auflösung bei kleinen Werten: 0 bis 10 %, quadratisch
+    private var lossPosition: Binding<Double> {
+        Binding(get: { (sender.faultLoss / 10).squareRoot() },
+                set: { sender.faultLoss = ($0 * $0 * 1000).rounded() / 100 })
+    }
+
+    private var offsetPosition: Binding<Double> {
+        Binding(get: { Double(sender.faultAudioOffset) }, set: { sender.faultAudioOffset = Int(($0 / 5).rounded()) * 5 })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                Text("Fehler senden").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                InfoButton(text: "Baut Fehler absichtlich in den Strom ein, um ihre Wirkung beim Empfänger und in der Analyse zu zeigen. Paketverlust lässt zufällige Video- und Audiopakete aus. Tonversatz verschiebt die Zeitstempel des Tons; ein Empfänger, der nach Zeitstempeln wiedergibt, spielt ihn versetzt.")
+                Spacer()
+                if sender.hasFaults {
+                    Button("Zurücksetzen") { sender.faultLoss = 0; sender.faultAudioOffset = 0 }.controlSize(.small)
+                }
+            }
+            .padding(.leading, 4)
+            .frame(height: 20)
+            VStack(alignment: .leading, spacing: 10) {
+                if sender.hasFaults && sender.isSending {
+                    Label(tr(sender.stats.map { "Fehler aktiv, bisher \(($0.dropped_video + $0.dropped_audio).formatted()) Pakete ausgelassen" } ?? "Fehler aktiv"),
+                          systemImage: "exclamationmark.triangle.fill")
+                        .symbolRenderingMode(.multicolor)
+                        .font(.callout.monospacedDigit())
+                }
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
+                    GridRow {
+                        Text("Paketverlust")
+                        Slider(value: lossPosition, in: 0...1) { Text("Paketverlust") }
+                            .labelsHidden()
+                            .accessibilityValue(lossText)
+                        Text(verbatim: lossText).monospacedDigit().foregroundStyle(sender.faultLoss > 0 ? Color.primary : Color.secondary)
+                            .frame(width: 100, alignment: .trailing)
+                    }
+                    GridRow {
+                        Text("Tonversatz")
+                        Slider(value: offsetPosition, in: -500...500) { Text("Tonversatz") }
+                            .labelsHidden()
+                            .accessibilityValue(tr(offsetText))
+                        Text(tr(offsetText)).monospacedDigit().foregroundStyle(sender.faultAudioOffset != 0 ? Color.primary : Color.secondary)
+                            .frame(width: 100, alignment: .trailing)
+                    }
+                    .disabled(sender.audioChannels == 0)
+                }
+                .font(.callout)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .cardBackground()
+        }
+    }
+
+    private var lossText: String { String(format: "%.2f %%", locale: .current, sender.faultLoss) }
+    private var offsetText: String { sender.faultAudioOffset == 0 ? "0 ms" : "\(abs(sender.faultAudioOffset)) ms \(sender.faultAudioOffset > 0 ? "später" : "früher")" }
+}
 
 /// Station im Signalweg (Quelle, Format, Ziel).
 private struct PathCard: View {

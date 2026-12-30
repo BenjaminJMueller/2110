@@ -10,6 +10,7 @@ struct SourceEditorView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State var request: EditorRequest
+    @State private var showData = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -21,6 +22,16 @@ struct SourceEditorView: View {
                 SDPSlot(title: "Video-SDP", kind: .video, text: binding(\.videoSDP), onCombined: distribute)
                 SDPSlot(title: "Audio-SDP", kind: .audio, text: binding(\.audioSDP), onCombined: distribute)
             }
+            DisclosureGroup(isExpanded: $showData) {
+                SDPSlot(title: "Zusatzdaten-SDP", kind: .data, text: binding(\.dataSDP), onCombined: distribute, minHeight: 90)
+                    .padding(.top, 6)
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Zusatzdaten (optional)")
+                    InfoButton(text: "SDP eines Stroms nach ST 2110-40 mit Timecode, Untertiteln oder AFD.")
+                }
+            }
+            .onAppear { showData = !(request.source.dataSDP ?? "").isEmpty }
             if audioCount > 1 {
                 Picker("Audiostrom", selection: Binding(get: { request.source.audioMediaIndex ?? 0 },
                                                          set: { request.source.audioMediaIndex = $0 })) {
@@ -59,6 +70,7 @@ struct SourceEditorView: View {
     private func distribute(_ text: String) {
         for s in SDPText.sections(text) {
             if s.kind == .video { request.source.videoSDP = s.text }
+            if s.kind == .data { request.source.dataSDP = s.text; showData = true }
             if s.kind == .audio && (request.source.audioSDP ?? "").isEmpty { request.source.audioSDP = s.text }
         }
     }
@@ -81,6 +93,7 @@ private struct SDPSlot: View {
     let kind: SDPText.Kind
     @Binding var text: String
     let onCombined: (String) -> Void
+    var minHeight: CGFloat = 220
     @State private var targeted = false
     @State private var importing = false
 
@@ -98,7 +111,7 @@ private struct SDPSlot: View {
             }
             TextEditor(text: $text)
                 .font(.system(.caption, design: .monospaced))
-                .frame(minHeight: 220)
+                .frame(minHeight: minHeight)
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(targeted ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: targeted ? 2 : 1))
                 .overlay {
                     if text.isEmpty {
@@ -130,7 +143,7 @@ private struct SDPSlot: View {
 
     private func accept(_ s: String) {
         let secs = SDPText.sections(s)
-        if secs.contains(where: { $0.kind == .video }) && secs.contains(where: { $0.kind == .audio }) {
+        if Set(secs.map(\.kind)).subtracting([.other]).count > 1 {
             onCombined(s)
         } else if let mine = secs.first(where: { $0.kind == kind }) {
             text = secs.filter { $0.kind == kind }.count > 1 ? s : mine.text
@@ -161,9 +174,10 @@ private struct ValidationLine: View {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let (media, err) = SDPMedia.parse(text)
         if let err { return (.unsupported, err) }
-        let wanted: SDPMedia.Kind = kind == .video ? .video : .audio
+        let wanted: SDPMedia.Kind = kind == .video ? .video : kind == .data ? .data : .audio
         guard let m = media.first(where: { $0.kind == wanted }) else {
-            return (.unsupported, kind == .video ? "Kein Videostrom in dieser SDP." : "Kein Audiostrom in dieser SDP.")
+            return (.unsupported, kind == .video ? "Kein Videostrom in dieser SDP." : kind == .data ? "Keine Zusatzdaten in dieser SDP."
+                    : "Kein Audiostrom in dieser SDP.")
         }
         let (s, msg) = m.check
         let base = "\(m.summary), \(m.destination):\(m.port)"

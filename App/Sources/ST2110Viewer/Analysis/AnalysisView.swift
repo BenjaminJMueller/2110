@@ -37,12 +37,15 @@ struct AnalysisView: View {
             model.openFiles(urls)
             return true
         }
+        .sheet(isPresented: $model.showCompareSources) { CompareSourcesView() }
         .fileImporter(isPresented: $model.showCaptureImporter, allowedContentTypes: [UTType(filenameExtension: "pcap") ?? .data, UTType(filenameExtension: "pcapng") ?? .data, .data]) { r in
             if case .success(let u) = r { model.analysis.open(u) }
         }
         .toolbar {
             ToolbarItemGroup {
                 LiveSourceMenu(compact: true)
+                Button { model.showCompareSources = true } label: { Label("Quellen vergleichen", systemImage: "square.split.2x1") }
+                    .help("Zwei Quellen aufnehmen und vergleichen: Laufzeit und Unterschiede")
                 Button { model.showCaptureImporter = true } label: { Label("Mitschnitt öffnen", systemImage: "doc.badge.plus") }
                     .help("Mitschnitt öffnen: pcap, pcapng (⇧⌘O)")
             }
@@ -119,6 +122,8 @@ private struct AnalysisEmptyView: View {
                 Button { importing = true } label: { Label("Mitschnitt öffnen …", systemImage: "folder") }
                     .controlButtonStyle(prominent: true)
                 LiveSourceMenu()
+                Button { model.showCompareSources = true } label: { Label("Quellen vergleichen …", systemImage: "square.split.2x1") }
+                    .controlButtonStyle()
             }
             .controlSize(.large)
             .padding(.top, 4)
@@ -140,6 +145,9 @@ private struct ReportView: View {
             Group {
                 if a.selectedStream == AnalysisModel.network {
                     NetworkReport(report: report)
+                } else if a.selectedStream == AnalysisModel.compare, !live {
+                    ComparisonReport(entry: entry, report: report)
+                        .id(entry.id)
                 } else if let key = a.selectedStream, let s = report.streams.first(where: { $0.key == key }) {
                     StreamDetail(stream: s, thumbnail: entry.thumbnails[s.key],
                                  trend: live ? a.liveTrends[s.key] : nil,
@@ -168,16 +176,16 @@ private func kindShort(_ k: String) -> String {
     ["video": "Video", "audio": "Audio", "anc": "Zusatzdaten"][k] ?? "RTP"
 }
 
-private func kindIcon(_ k: String) -> String {
+func kindIcon(_ k: String) -> String {
     ["video": "film", "audio": "waveform", "anc": "text.alignleft"][k] ?? "questionmark"
 }
 
-private func kindTint(_ k: String) -> Color {
+func kindTint(_ k: String) -> Color {
     ["video": Color.blue, "audio": Color.pink, "anc": Color.teal][k] ?? .gray
 }
 
 /// Symbol in einer farbigen Kachel, wie in den Systemeinstellungen.
-private struct IconTile: View {
+struct IconTile: View {
     let symbol: String
     let tint: Color
     var size: CGFloat = 32
@@ -245,6 +253,13 @@ private struct CaptureOverview: View {
                         a.selectedStream = s.key
                     }
                 }
+                if !live, report.canCompare {
+                    Divider().padding(.leading, 60)
+                    OverviewRow(symbol: "square.split.2x1", tint: .orange, title: "Ströme vergleichen",
+                                subtitle: "Laufzeit und Unterschiede", values: [], level: nil, missing: false) {
+                        a.selectedStream = AnalysisModel.compare
+                    }
+                }
                 Divider().padding(.leading, 60)
                 OverviewRow(symbol: "clock.arrow.2.circlepath", tint: .indigo, title: "PTP und IGMP",
                             subtitle: networkSummary(report), values: [], level: networkLevel(report), missing: false) {
@@ -275,7 +290,8 @@ private struct OverviewRow: View {
     let title: String
     let subtitle: String
     let values: [(String, String)]
-    let level: Int
+    /// nil: kein Zustand (Aktion statt Befund)
+    let level: Int?
     let missing: Bool
     let action: () -> Void
     @State private var hover = false
@@ -296,8 +312,10 @@ private struct OverviewRow: View {
                     }
                     .frame(minWidth: 64, alignment: .trailing)
                 }
-                StatusIcon(kind: StatusKind(level: level, missing: missing), size: 14)
-                    .padding(.leading, 6)
+                if let level {
+                    StatusIcon(kind: StatusKind(level: level, missing: missing), size: 14)
+                        .padding(.leading, 6)
+                }
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 14).padding(.vertical, 11)
@@ -307,7 +325,7 @@ private struct OverviewRow: View {
         .buttonStyle(.plain)
         .onHover { hover = $0 }
         .accessibilityLabel(tr(title) + ", " + tr(subtitle))
-        .accessibilityValue(tr(missing ? "Kein Empfang" : level >= 2 ? "Fehler" : level == 1 ? "Hinweise" : "In Ordnung"))
+        .accessibilityValue(level.map { tr(missing ? "Kein Empfang" : $0 >= 2 ? "Fehler" : $0 == 1 ? "Hinweise" : "In Ordnung") } ?? "")
     }
 }
 
@@ -336,7 +354,7 @@ func networkLevel(_ r: AnalysisReport) -> Int {
 
 // MARK: Ein Strom
 
-private struct FindingRow: View {
+struct FindingRow: View {
     let finding: AnalysisReport.Finding
 
     var body: some View {
@@ -353,7 +371,7 @@ private struct FindingRow: View {
 }
 
 /// Eine Kennzahl der Faktenleiste.
-private struct Fact {
+struct Fact {
     let label: String
     let value: String
     var note: String?
@@ -363,7 +381,7 @@ private struct Fact {
 }
 
 /// Kennzahlen in einer Leiste über die volle Breite, getrennt durch Linien.
-private struct FactsBar: View {
+struct FactsBar: View {
     let facts: [Fact]
 
     var body: some View {
@@ -454,6 +472,8 @@ private struct StreamDetail: View {
                 .cardBackground()
             }
 
+            if let anc = s.anc { AncContent(anc: anc) }
+
             if !ms.isEmpty, let current {
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
@@ -538,6 +558,33 @@ private struct StreamDetail: View {
             ]
         }
         return []
+    }
+}
+
+/// Lesbarer Inhalt der Zusatzdaten: zuletzt gesehener Timecode und Untertitel
+private struct AncContent: View {
+    let anc: AnalysisReport.Anc
+
+    var body: some View {
+        let all: [(String, String)] = [("Letzter Timecode", anc.timecode ?? ""), ("Untertitel", anc.captions ?? ""), ("Teletext", anc.teletext ?? "")]
+        let rows = all.filter { !$0.1.isEmpty }
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Inhalt").font(.headline)
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 24, verticalSpacing: 7) {
+                    ForEach(rows, id: \.0) { k, v in
+                        GridRow {
+                            Text(tr(k)).foregroundStyle(.secondary)
+                            Text(verbatim: v).monospacedDigit().textSelection(.enabled)
+                        }
+                    }
+                }
+                .font(.callout)
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardBackground()
+            }
+        }
     }
 }
 
@@ -629,7 +676,7 @@ private struct StatusPill: View {
     }
 }
 
-private struct MainChart: View {
+struct MainChart: View {
     let series: AnalysisReport.Series?
     let limits: [(String, Double)]
     let unit: String

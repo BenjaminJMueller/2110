@@ -49,6 +49,13 @@ final class SenderController {
     var label = "2110 Studio"
     var microphoneID: String?
 
+    /// Fehlersimulation für die Lehre, auch während des Sendens änderbar.
+    var faultLoss = 0.0 { didSet { applyFaults() } }          // Prozent
+    var faultAudioOffset = 0 { didSet { applyFaults() } }     // ms, positiv = Ton später
+    var hasFaults: Bool { faultLoss > 0 || (faultAudioOffset != 0 && audioChannels > 0) }
+
+    private func applyFaults() { sender?.setFaults(lossPercent: faultLoss, audioOffsetMs: faultAudioOffset) }
+
     private(set) var isSending = false
     private(set) var isStarting = false
     private(set) var stats: st_sender_stats?
@@ -198,6 +205,7 @@ final class SenderController {
             return
         }
         sender = s
+        applyFaults()
         isSending = true
         // Passt der Strom durch die Leitung? (Hardwaretest: 1080p über 1 Gbit/s verlor die Hälfte)
         if let i = iface, i.linkSpeedBps > 0 {

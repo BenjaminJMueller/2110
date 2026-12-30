@@ -29,6 +29,9 @@ final class PlayerController {
     private(set) var current: SavedSource?
     private(set) var video: SDPMedia?
     private(set) var audio: SDPMedia?
+    /// Zusatzdaten nach ST 2110-40: Beschreibung und zuletzt empfangener Inhalt
+    private(set) var data: SDPMedia?
+    private(set) var anc: AncData?
     private(set) var isDemo = false
     private(set) var stats: st_stats?
     /// Verläufe für die Live-Diagramme (ein Wert je Sekunde)
@@ -83,6 +86,8 @@ final class PlayerController {
 
     var channelCount: Int { isDemo ? 16 : (audio?.channels ?? 0) }
     var isActive: Bool { wantPlaying }
+    /// Hat die laufende Quelle ein Bild?
+    var showsVideo: Bool { wantPlaying && (isDemo || video != nil) }
 
     // MARK: Start/Stopp
 
@@ -109,6 +114,7 @@ final class PlayerController {
         sink.clear()
         phase = .idle
         stats = nil
+        anc = nil
         levels = []
         coreState = ST_STATE_STOPPED
         stateSince = Date()
@@ -119,6 +125,7 @@ final class PlayerController {
         let previous = receiver
         receiver = nil
         live = Live()
+        anc = nil
         lastCounts = nil
         generation += 1
         let gen = generation
@@ -139,11 +146,14 @@ final class PlayerController {
             cfg.demo = 1
             cfg.demo_fps = 25
             cfg.demo_channels = 16
+            setCString(&cfg.demo_caption, tr("Untertitel aus ST 2110-40"))
+            data = nil
             video = nil
             audio = nil
             if monitorRight >= 16 || monitorLeft >= 16 { monitorLeft = 0; monitorRight = 1 }
         } else {
             let (v, a, warnings, error) = Self.selectMedia(source)
+            data = Self.selectData(source)
             video = v
             audio = a
             mediaWarnings = warnings
@@ -156,6 +166,7 @@ final class PlayerController {
                 return
             }
             if let v { cfg.has_video = 1; cfg.video = v.raw }
+            if let d = data { cfg.has_data = 1; cfg.data = d.raw }
             if let a { cfg.has_audio = 1; cfg.audio = a.raw }
             if let l = source.monitorLeft { monitorLeft = l }
             if let r = source.monitorRight { monitorRight = r }
@@ -225,6 +236,12 @@ final class PlayerController {
                 }
             }
         }
+    }
+
+    /// Zusatzdaten der Quelle, sofern vorhanden und empfangbar.
+    static func selectData(_ s: SavedSource) -> SDPMedia? {
+        guard let t = s.dataSDP, !t.isEmpty else { return nil }
+        return SDPMedia.parse(t).media.first { $0.kind == .data && $0.check.0 != .unsupported }
     }
 
     /// Wählt Video- und Audioabschnitt aus den SDPs und prüft die Unterstützung.
@@ -326,6 +343,10 @@ final class PlayerController {
             return
         }
         levels = r.levels()
+        if isDemo || data != nil {
+            let a = r.anc()
+            if a != anc { anc = a }
+        }
         if tick % 5 == 0 { stats = r.stats() }
         if tick % 20 == 0, let s = stats { recordLive(s) }
         if tick % 20 == 0 { watchdog() }
@@ -519,6 +540,10 @@ final class PlayerController {
         t += "Synchronisation gewünscht: \(effectiveSync.title)\n"
         if let v = video { t += "Video SDP: \(v.summary) an \(v.destination):\(v.port) Quelle \(v.sourceAddress) refclk \(v.refclk)\n" }
         if let a = audio { t += "Audio SDP: \(a.summary) an \(a.destination):\(a.port) Quelle \(a.sourceAddress) refclk \(a.refclk)\n" }
+        if let d = data { t += "Zusatzdaten SDP: \(d.destination):\(d.port)\n" }
+        if let a = anc {
+            t += "Zusatzdaten: Timecode \(a.timecode ?? "-") (Sprünge \(a.timecodeJumps)), \(a.afd ?? "AFD -"), Untertitel \(a.hasCaptions ? "ja" : "nein"), Prüfsummenfehler \(a.checksumErrors)\n"
+        }
         if let s = stats {
             t += "Zustand: \(String(cString: st_state_name(s.state))), aktiv: \(String(cString: st_sync_mode_name(s.sync_active)))\n"
             t += String(format: "Video: %.0f Mbit/s, %.3f B/s, %d×%d, Pakete %llu, verloren %llu, umsortiert %llu, Bilder %llu, gezeigt %llu, verworfen %llu\n",

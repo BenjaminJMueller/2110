@@ -29,16 +29,19 @@ final class ST2110KitTests: XCTestCase {
         let inv = try await client.inventory(base: base, isRegistry: false)
         XCTAssertEqual(inv.senders.count, 5)
         let groups = SourceGrouping.group(inv)
-        // Kamera 1 (Grouphint) + SDI 2 (Nummer im Label); ANC wird ignoriert
+        // Kamera 1 (Grouphint) + SDI 2 (Nummer im Label); Zusatzdaten gehören zur Gruppe
         XCTAssertEqual(groups.count, 2)
         let cam1 = try XCTUnwrap(groups.first { $0.title == "Kamera 1" })
         XCTAssertEqual(cam1.video?.id, "snd-v1")
         XCTAssertEqual(cam1.audio.map(\.id), ["snd-a1"])
+        XCTAssertEqual(cam1.data?.id, "snd-d1")
         XCTAssertTrue(cam1.pairingCertain)
         XCTAssertEqual(cam1.formatSummary, "1920×1080p25, 10 Bit")
         XCTAssertEqual(cam1.connectionAPI?.absoluteString, "http://192.168.10.21/x-nmos/connection/v1.1/")
         let sdi2 = try XCTUnwrap(groups.first { $0.video?.id == "snd-v2" })
         XCTAssertEqual(sdi2.audio.map(\.id), ["snd-a2"])
+        XCTAssertNil(sdi2.data)
+        XCTAssertEqual(sdi2.formatSummary, "1920×1080i50, 10 Bit")
         XCTAssertFalse(sdi2.pairingCertain)
         XCTAssertTrue(sdi2.videoFlow?.isInterlaced ?? false)
         let sdp = try await client.sdp(for: cam1.video!, connectionAPI: nil)
@@ -71,11 +74,37 @@ final class ST2110KitTests: XCTestCase {
         m=video 5004 RTP/AVP 100\r\nc=IN IP4 239.1.1.3/64\r\na=rtpmap:100 smpte291/90000\r\n
         """
         let s = SDPText.sections(combined)
-        XCTAssertEqual(s.map(\.kind), [.video, .audio, .other])
+        XCTAssertEqual(s.map(\.kind), [.video, .audio, .data])
         XCTAssertTrue(s[1].text.hasPrefix("v=0"))
         XCTAssertTrue(s[1].text.contains("L24/48000/8"))
         XCTAssertFalse(s[1].text.contains("m=video"))
         XCTAssertFalse(s[0].text.contains("a=group"))
+    }
+
+    func testStreamComparison() throws {
+        func parse(_ s: String) throws -> StreamComparison { try JSONDecoder().decode(StreamComparison.self, from: Data(s.utf8)) }
+        let same = try parse(#"{"kind":"video","ambiguous":false,"repeating":false,"unrelated":false,"pairs":50,"identical":50,"broken":0,"missing":0,"frame_offset":2,"rtp_constant":true,"same_size":true,"frame_ms":40,"delay_min_ms":80,"delay_avg_ms":80.1,"delay_max_ms":80.2,"rtp_delta_ms":0,"luma_diff_percent":0,"luma_diff_max_percent":0,"luma_shift_percent":0,"chroma_diff_percent":0,"lost_a":0,"lost_b":0,"series":{"delay_ms":{"t":[0,0.04],"v":[80,80.2]},"diff_percent":{"t":[0,0.04],"v":[0,0]}}}"#)
+        XCTAssertEqual(same.worstLevel, 0)
+        XCTAssertEqual(same.identicalPercent, 100)
+        XCTAssertTrue(same.findings.contains { $0.text == "Alle 50 Bilder sind bitgenau gleich." })
+        let other = try parse(#"{"kind":"audio","ambiguous":false,"silent":false,"unrelated":true,"samples":100000,"identical":99999,"delay_avg_ms":-20,"rtp_delta_ms":null,"correlation":0.1,"level_diff_db":null,"lost_a":3,"lost_b":0}"#)
+        XCTAssertEqual(other.worstLevel, 2)
+        XCTAssertEqual(other.findings.count, 1)
+        XCTAssertLessThan(other.identicalPercent, 100)
+        let swapped = try parse(#"{"kind":"audio","ambiguous":false,"silent":false,"unrelated":false,"samples":100000,"identical":100000,"delay_avg_ms":-20,"rtp_delta_ms":-20,"correlation":1,"level_diff_db":0,"lost_a":3,"lost_b":0}"#)
+        XCTAssertEqual(swapped.worstLevel, 1)
+        XCTAssertTrue(swapped.findings.contains { $0.text.contains("vertauscht") })
+        XCTAssertTrue(swapped.findings.contains { $0.text == "In A fehlen 3 Pakete." })
+    }
+
+    func testOldSourcesWithoutDataSDP() throws {
+        var s = SavedSource(name: "Alt", origin: .sdp, videoSDP: "v=0")
+        s.dataSDP = "v=0"
+        var o = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as? [String: Any])
+        o["dataSDP"] = nil
+        let old = try JSONDecoder().decode(SavedSource.self, from: JSONSerialization.data(withJSONObject: o))
+        XCTAssertNil(old.dataSDP)
+        XCTAssertEqual(old.videoSDP, "v=0")
     }
 
     func testInterfaceChoiceAndDiagnosis() {
