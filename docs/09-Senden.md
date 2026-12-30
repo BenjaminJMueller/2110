@@ -31,6 +31,17 @@ Die Pakete eines Bildes werden gleichmäßig über die aktive Bildzeit verteilt 
 2. **IS-05 direkt aus 2110 Studio:** Unter „An ein Gerät senden“ den Empfänger wählen (z. B. „SDI Out 1“) und „Verbinden“. 2110 Studio überträgt die SDP per IS-05 an den Empfänger.
 3. **SDP-Datei:** SDP kopieren oder speichern und in das Zielgerät bzw. die Zielsoftware laden.
 
+## Fehler senden
+
+Für die Lehre baut 2110 Studio auf Wunsch Fehler in den eigenen Strom ein. Die Regler wirken sofort, auch während des Sendens.
+
+| Regler | Wirkung |
+|---|---|
+| Paketverlust, 0 bis 10 % | lässt zufällige Video- und Audiopakete aus; die Sequenznummern laufen weiter, der Empfänger erkennt die Lücken |
+| Tonversatz, ± 500 ms | verschiebt die RTP-Zeitstempel des Tons; Empfänger, die nach Zeitstempeln wiedergeben, spielen ihn versetzt. In der einfachen Vorschau bleibt der Versatz ohne Wirkung. |
+
+Solange ein Fehler aktiv ist, steht das mit der Zahl der ausgelassenen Pakete in der Karte „Fehler senden“.
+
 ## Datenraten
 
 | Format | Video | mit 16 Kanälen Audio |

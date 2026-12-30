@@ -74,8 +74,8 @@ struct AnalysisReport: Decodable {
         }
         var summary: String {
             if let v = video, v.width > 0 {
-                // Zeilensprung wie üblich mit der Halbbildrate, z. B. 1080i50
-                let r = (v.fps ?? 0) * (v.interlaced ? 2 : 1)
+                // Bei Zeilensprung zählt der Bericht Halbbilder, also 1080i50
+                let r = v.fps ?? 0
                 let f = r.rounded() == r ? String(Int(r)) : String(format: "%.2f", r)
                 return "\(v.width)×\(v.height)\(v.interlaced ? "i" : "p")\(f)"
             }

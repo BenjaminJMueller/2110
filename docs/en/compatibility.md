@@ -29,7 +29,7 @@
 | 1080p23.98/24/29.97/30/59.94/60 | YCbCr 4:2:2 10-bit | D, received | not verified; the app shows a note |
 | 720p50/59.94/60 | YCbCr 4:2:2 10-bit | S (720p50) | not verified |
 | 8-bit 4:2:2 | YCbCr 4:2:2 8-bit | D (code path implemented) | |
-| **1080i50/59.94/60** | – | **not supported** | fix: set 1080p25 or 1080p50 on the SDI source device |
+| 1080i50/59.94/60 | YCbCr 4:2:2 10-bit | **S** (fields woven, display with line averaging), H pending | not verified; the app shows a note. If in doubt set 1080p25 or 1080p50 on the SDI source device |
 | RGB 4:4:4 (up to 1080p30 according to Blackmagic) | – | **not supported** | fix: set the source device to YUV/YCbCr 4:2:2 |
 | Blackmagic IP10, JPEG XS (ST 2110-22) | – | **not supported** | not used by the 3x3G according to the manufacturer |
 
@@ -43,6 +43,16 @@
 | L16 | D (code path implemented) |
 | AM824 (ST 2110-31) | not supported |
 | Actual sender configuration of the 3x3G (channel count and packet time per stream) | **H pending** (test plan T2) |
+
+**Ancillary data (ST 2110-40)**
+
+| Content | Status |
+|---|---|
+| Timecode (ATC per ST 12-2: LTC, VITC) | S, H pending |
+| AFD and bar data (ST 2016-3) | S, H pending |
+| CEA-608 captions (channel CC1), also inside CEA-708 packets | S, H pending |
+| CEA-708 captions (DTVCC) | detected, text not decoded |
+| Teletext subtitles (OP-47) | S, H pending |
 
 ## Discovery and control
 

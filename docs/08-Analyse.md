@@ -22,11 +22,28 @@ Für die Bildrekonstruktion mindestens 1600 Byte je Paket mitschneiden (Snaplen)
 | Jeder RTP-Strom | Quelle/Ziel, SSRC, Payload-Typ, Datenrate, Verluste, Duplikate, Umsortierungen, SSRC-Wechsel, Paketabstände (Statistik, Histogramm, Verlauf) |
 | Video (ST 2110-20) | Bildgröße und Bittiefe **ohne SDP** aus den Zeilenköpfen, Bildrate aus den RTP-Zeitstempeln, Pakete je Bild, Marker, Dauer der Paketverteilung, RTP-Latenz, **Cinst** und **VRX** mit Grenzwerten für Narrow und Wide, Vorschaubild |
 | Audio (ST 2110-30) | Paketzeit, Kanalzahl (aus SDP oder geschätzt), **TS-DF** je Sekunde, RTP-Latenz |
-| Zusatzdaten (ST 2110-40) | DID/SDID, z. B. Timecode, Untertitel |
+| Zusatzdaten (ST 2110-40) | DID/SDID, Timecode mit Sprüngen, AFD, Untertitel (CEA-608, OP-47), Prüfsummen |
 | PTP | Domains, Grandmaster, Anzahl sendender Master (Warnung bei mehreren), Priorität, Clock Class, Sync-/Announce-Raten, Delay-Req/Resp, UTC-Versatz |
 | IGMP | Querier, Abfragen (v2/v3), Beitritte und Austritte je Gruppe |
 
 SDP-Dateien lassen sich mitgeben (`st2110-analyze --sdp`); in der App werden beim Aufzeichnen die SDPs der Quelle automatisch verwendet.
+
+## Zwei Ströme vergleichen
+
+Misst die Laufzeit von Strom A nach Strom B und die Unterschiede im Inhalt, zum Beispiel vor und hinter einem Bildmischer oder Converter.
+
+* **Quellen vergleichen** (Symbolleiste) nimmt zwei Quellen 3 Sekunden lang gemeinsam auf. Die Leitung muss beide Ströme gleichzeitig tragen.
+* Enthält ein geöffneter Mitschnitt mindestens zwei Video- oder zwei Audioströme, steht in der Seitenleiste **Ströme vergleichen**.
+
+| Messgröße | Verfahren |
+|---|---|
+| Laufzeit Video | Jedes Bild aus A wird in B gesucht; gemessen wird der Abstand der ersten Pakete beider Bilder. Suchbereich ± 2 s. |
+| Laufzeit Audio | Kreuzkorrelation der Hüllkurve, danach auf ein Sample genau |
+| Bitgenau gleich | Prüfsumme über alle Bildpunkte bzw. Vergleich der Samples (Kanäle 1 und 2) |
+| Abweichung | mittlerer Unterschied von Helligkeit und Farbe in einem groben Raster |
+| RTP-Zeitstempel | Abstand der Zeitstempel: 0 bedeutet, dass das Gerät die Aufnahmezeit weiterreicht |
+
+Für eine sichere Messung braucht das Bild Bewegung und der Ton Struktur. Bei Standbild, Schleifen oder Dauerton ist das Ergebnis mehrdeutig; die App weist darauf hin.
 
 ## Formeln (ST 2110-21:2017)
 
@@ -42,6 +59,7 @@ SDP-Dateien lassen sich mitgeben (`st2110-analyze --sdp`); in der App werden bei
 ```bash
 st2110-analyze mitschnitt.pcapng --sdp video.sdp --sdp audio.sdp --json > bericht.json
 st2110-analyze mitschnitt.pcapng --thumb 1 bild.ppm
+st2110-compare --a vorher.sdp --b nachher.sdp mitschnitt.pcapng
 ```
 
 ## Geprüft

@@ -24,6 +24,8 @@ Für alle, die Bild und Ton von Blackmagic-ST-2110-Geräten am Mac sehen und hö
 | Kopfhörer-Menü | Kanalpaar (1+2, 3+4 …), Einzelkanal oder frei wählbares Paar | ⌘[ / ⌘] |
 | Lautsprecher-Symbol, Regler | Stumm, Lautstärke | M, ⌘↑ / ⌘↓ |
 | HiFi-Symbol | Audioausgabegerät (Standard: Systemausgang) | |
+| Wellen-Symbol | Videoskope unter dem Bild: Waveform, RGB-Parade, Vektorskop, Histogramm | |
+| Sprechblasen-Symbol | Untertitel im Bild, sobald der Strom welche enthält | |
 | Pfeile oder Doppelklick aufs Bild | Vollbild (Esc beendet); die Symbolleiste erscheint am oberen Rand | ⌃⌘F |
 | Zweiter Bildschirm (Symbolleiste) | Bild randlos auf Monitor oder Beamer, Bedienung bleibt im Hauptfenster | ⌘⇧B |
 | Diagnose (Symbolleiste) | Formate, Paketverluste, Synchronisation, PTP, Aufzeichnen | ⌘I |
@@ -33,17 +35,25 @@ Für alle, die Bild und Ton von Blackmagic-ST-2110-Geräten am Mac sehen und hö
 
 Die Pegelanzeige zeigt alle Kanäle in dBFS: grün bis −18 (Referenzpegel), gelb bis −9 (Höchstpegel nach EBU R 68), darüber rot. Abgehörte Kanäle sind umrandet.
 
+## Videoskope
+
+Das Wellen-Symbol in der Leiste blendet Messbilder unter dem Video ein. Gemessen wird im empfangenen 10-Bit-Signal, nicht im Bild auf dem Schirm. Darunter stehen der Bereich der Helligkeitswerte und der Anteil der Bildpunkte außerhalb des RGB-Bereichs. Im Vollbild und auf dem zweiten Bildschirm erscheint nur das Video.
+
+## Timecode, Untertitel und AFD
+
+Gehört zur Quelle ein Strom nach ST 2110-40, empfängt die App ihn mit. Der Timecode steht in der Leiste, alles Weitere unter **Diagnose › Zusatzdaten**: Untertitel (CEA-608, Teletext nach OP-47), Bildformat (AFD) und die enthaltenen Datenarten. Bei NMOS-Quellen geschieht das von selbst; bei SDP-Dateien die Zusatzdaten-SDP mit ins Fenster ziehen oder im Fenster „Neue Quelle“ unter „Zusatzdaten“ eintragen.
+
 ## Ausgabe auf einem zweiten Bildschirm
 
 Monitor oder Beamer anschließen und in *Systemeinstellungen › Displays* „Erweitern“ (nicht „Spiegeln“) wählen. In der Symbolleiste **Zweiter Bildschirm** den Bildschirm wählen. Dort erscheint nur das Videobild, randlos und ohne Mauszeiger, im richtigen Seitenverhältnis mit schwarzen Rändern. Start, Kanäle, Lautstärke und Diagnose bleiben im Hauptfenster. ⌘⇧B schaltet die Ausgabe ein und aus (zuletzt benutzter Bildschirm). Wird der Bildschirm getrennt, schaltet sich die Ausgabe ab.
 
 ## Senden
 
-Oben in der Symbolleiste **Senden** wählen (⌘2). Links oder in der Karte „Quelle“ Testbild, Lippensynchron-Test, Videodatei oder Kamera wählen, Format und Ziel einstellen, **Senden starten** (⌘↩). Unter „Empfänger“ lässt sich ein Blackmagic-Ausgang direkt verbinden; ansonsten den 2110-Studio-Strom am Gerät auswählen. Details: [09-Senden](09-Senden.md).
+Oben in der Symbolleiste **Senden** wählen (⌘2). Links oder in der Karte „Quelle“ Testbild, Lippensynchron-Test, Videodatei oder Kamera wählen, Format und Ziel einstellen, **Senden starten** (⌘↩). Unter „Empfänger“ lässt sich ein Blackmagic-Ausgang direkt verbinden; ansonsten den 2110-Studio-Strom am Gerät auswählen. Unter „Fehler senden“ lassen sich Paketverlust und Tonversatz einstellen, um ihre Wirkung zu zeigen. Details: [09-Senden](09-Senden.md).
 
 ## Analysieren
 
-**Analysieren** (⌘3) öffnet pcap- oder pcapng-Mitschnitte (z. B. aus Wireshark), auch mit ⇧⌘O oder durch Ziehen ins Fenster. Beim Empfang erstellt **Diagnose › Mitschnitt › 10 s** einen Mitschnitt und öffnet ihn sofort. Links stehen die gefundenen Ströme, rechts Kennzahlen, Befunde und ein Diagramm. Details: [08-Analyse](08-Analyse.md).
+**Analysieren** (⌘3) öffnet pcap- oder pcapng-Mitschnitte (z. B. aus Wireshark), auch mit ⇧⌘O oder durch Ziehen ins Fenster. Beim Empfang erstellt **Diagnose › Mitschnitt › 10 s** einen Mitschnitt und öffnet ihn sofort. Links stehen die gefundenen Ströme, rechts Kennzahlen, Befunde und ein Diagramm. **Quellen vergleichen** nimmt zwei Quellen gemeinsam auf und misst Laufzeit und Unterschiede, etwa vor und hinter einem Gerät. Details: [08-Analyse](08-Analyse.md).
 
 ## Darstellung
 
@@ -69,7 +79,7 @@ Die App zeigt im Bild und unter der Leiste, was sie **gemessen** hat (z. B. „K
 | Display des 3x3G zeigt „N/C“ | Der 3x3G braucht eine **10-Gbit/s-Verbindung**. Mit 1 oder 2,5 Gbit/s sendet er nicht. Am Switch ein 10GBASE-T-Modul verwenden; danach den Sender unter dem Bild einschalten. |
 | Verbindung zu langsam für diesen Strom | Kleineres Format am Quellgerät (1080p25 statt 1080p50/60) oder schnellere Verbindung. Auch Switch-Ports prüfen: Ein 1-Gbit-SFP-Modul bremst auf 1 Gbit/s. |
 | Keine Daten empfangen | Am Switch IGMP-Snooping mit Querier prüfen; Sender aktiv? Lokales Netzwerk erlaubt? |
-| Zeilensprung (1080i) nicht unterstützt | Kamera/Mischer auf **1080p25** oder **1080p50** umstellen |
+| Zeilensprung (1080i) | Wird empfangen und für die Anzeige in Vollbilder umgerechnet. Zeigt das Bild trotzdem Fehler, Kamera oder Mischer auf **1080p25** oder **1080p50** umstellen |
 | RGB 4:4:4 nicht unterstützt | Quellgerät auf YUV 4:2:2 umstellen |
 | Ohne PTP wiedergegeben | Bild und Ton bleiben lippensynchron; nur die Ausrichtung am Studiotakt fehlt |
 
