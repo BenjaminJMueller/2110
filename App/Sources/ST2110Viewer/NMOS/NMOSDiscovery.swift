@@ -27,6 +27,8 @@ final class NMOSDiscovery {
     private(set) var isScanning = false
     private(set) var scanProgress = 0.0
     private(set) var lastRefresh: Date?
+    /// Beginn der Suche; danach entscheidet die Seitenleiste, ob sie „Keine Geräte gefunden“ zeigt.
+    private(set) var startedAt = Date()
     private(set) var browserState = "aus"
 
     let client = NMOSClient()
@@ -37,6 +39,7 @@ final class NMOSDiscovery {
 
     func start(settings: AppSettings) {
         stop()
+        startedAt = Date()
         if settings.mdnsDiscovery {
             browse(type: "_nmos-node._tcp", registry: false)
             browse(type: "_nmos-query._tcp", registry: true)

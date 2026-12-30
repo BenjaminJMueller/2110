@@ -101,6 +101,7 @@ struct InfoButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(-3)   // größere Trefferfläche ohne Einfluss auf die Zeilenhöhe
         .help(tr(text))
         .accessibilityLabel(tr("Erklärung"))
         .popover(isPresented: $shown, arrowEdge: .bottom) {

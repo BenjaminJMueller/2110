@@ -123,8 +123,10 @@ private struct DiscoveryEmptyRow: View {
                 .font(.callout)
         }
         .padding(.vertical, 4)
-        .task {
-            try? await Task.sleep(nanoseconds: 12_000_000_000)
+        .task(id: model.discovery.startedAt) {
+            let rest = 12 - Date().timeIntervalSince(model.discovery.startedAt)
+            searching = rest > 0
+            if rest > 0 { try? await Task.sleep(nanoseconds: UInt64(rest * 1e9)) }
             if !Task.isCancelled { searching = false }
         }
     }

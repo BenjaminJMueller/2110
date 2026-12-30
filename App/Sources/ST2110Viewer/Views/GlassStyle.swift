@@ -184,7 +184,7 @@ enum StatusKind {
         case .note: return "exclamationmark.triangle.fill"
         case .error: return "xmark.octagon.fill"
         case .waiting: return "clock.fill"
-        case .idle: return "pause.circle.fill"
+        case .idle: return "minus.circle.fill"
         case .demo: return "tv.fill"
         }
     }

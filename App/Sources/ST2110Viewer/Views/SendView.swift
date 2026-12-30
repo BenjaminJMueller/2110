@@ -171,7 +171,12 @@ struct SendView: View {
     @ViewBuilder
     private func station<Control: View, Card: View>(locked: Bool, @ViewBuilder control: () -> Control,
                                                     @ViewBuilder card: () -> Card) -> some View {
-        if locked { card().help("Während des Sendens nicht änderbar") } else { control() }
+        // Ohne Überblendung, sonst liegen beide Karten beim Start kurz übereinander
+        if locked {
+            card().help("Während des Sendens nicht änderbar").transition(.identity)
+        } else {
+            control().transition(.identity)
+        }
     }
 
     private func sourceCard(_ s: SenderController) -> some View {

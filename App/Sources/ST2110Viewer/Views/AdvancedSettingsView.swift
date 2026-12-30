@@ -178,7 +178,7 @@ private struct NMOSTab: View {
                     }
                 }
                 HStack {
-                    TextField("Adresse hinzufügen", text: $newNode)
+                    TextField("Adresse hinzufügen", text: $newNode, prompt: Text(verbatim: "192.168.10.21"))
                     Button("Hinzufügen") {
                         let t = newNode.trimmingCharacters(in: .whitespaces)
                         if !t.isEmpty, !model.settings.manualNodes.contains(t) { model.settings.manualNodes.append(t) }
