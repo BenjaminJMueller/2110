@@ -18,7 +18,7 @@ The app follows the system language and appears in English or German.
 1. Connect the Mac to the ST 2110 switch with a 10GbE adapter (for example a Thunderbolt one) and a network cable, or directly to the “10G Ethernet” port of the 2110 IP Converter 3x3G.
 2. Open the app.
 3. The Blackmagic inputs appear on the left under **“On the Network”**, for example “Studio Converter – SDI 1”. Click one.
-4. Picture and sound now play. In the bar at the bottom a green dot shows “Receiving, PTP-synchronized” or “Receiving, time-aligned”.
+4. Picture and sound now play. In the bar at the bottom a green check mark shows “Receiving, PTP-synchronized” or “Receiving, time-aligned”.
 
 | Control | Function | Keyboard |
 |---|---|---|
@@ -26,14 +26,14 @@ The app follows the system language and appears in English or German.
 | Headphones menu | channel pair (1+2, 3+4 …), single channel or custom pair | ⌘[ / ⌘] |
 | Speaker symbol, slider | mute, volume | M, ⌘↑ / ⌘↓ |
 | Hi-fi symbol | audio output device (default: system output) | |
-| Arrows | full screen (Esc exits) | ⌃⌘F |
+| Arrows or double-click on the picture | full screen (Esc exits); the toolbar appears at the top edge | ⌃⌘F |
 | Second Display (toolbar) | full-screen picture on a monitor or projector, controls stay in the main window | ⌘⇧B |
 | Diagnostics (toolbar) | formats, packet loss, synchronization, PTP, recording | ⌘I |
 | Mode | Receive, Send, Analyze | ⌘1, ⌘2, ⌘3 |
-| “?” (toolbar) | introduction “How ST 2110 Works” | |
-| Advanced (toolbar) | network, synchronization, NMOS, address ranges | ⌘, |
+| Help (menu bar) | introduction “How ST 2110 Works” | |
+| Settings (toolbar) | appearance, network, synchronization, audio, NMOS, address ranges | ⌘, |
 
-The level meter shows all channels; monitored channels are outlined.
+The level meter shows all channels in dBFS: green up to −18 (alignment level), yellow up to −9 (permitted maximum per EBU R 68), red above. Monitored channels are outlined.
 
 ## Output on a second display
 
@@ -41,11 +41,11 @@ Connect a monitor or projector and choose “Extend” (not “Mirror”) in *Sy
 
 ## Send
 
-Choose **Send** in the toolbar (⌘2). Pick a source (test pattern, lip-sync test, video file or camera), set the format and audio channels, then click **Send**. Under “Send to a Device” you can connect a Blackmagic output directly; otherwise select the 2110 Studio stream on the device. Details: [Sending](sending.md).
+Choose **Send** in the toolbar (⌘2). Pick a test pattern, lip-sync test, video file or camera on the left or in the “Source” card, set format and destination, then click **Start Sending** (⌘↩). Under “Receivers” you can connect a Blackmagic output directly; otherwise select the 2110 Studio stream on the device. Details: [Sending](sending.md).
 
 ## Analyze
 
-**Analyze** (⌘3) opens pcap or pcapng captures (for example from Wireshark). While receiving, **Diagnostics › Record 10 s and Analyze** makes a capture and opens it right away. The streams found are listed on the left; on the right are key figures, a chart and plain-language findings. Details: [Analysis](analysis.md).
+**Analyze** (⌘3) opens pcap or pcapng captures (for example from Wireshark), also with ⇧⌘O or by dragging them into the window. While receiving, **Diagnostics › Capture › 10 s** makes a capture and opens it right away. The streams found are listed on the left; on the right are key figures, findings and a chart. Details: [Analysis](analysis.md).
 
 ## Appearance
 
@@ -55,9 +55,9 @@ Light, Dark or System: Settings (⌘,) › General. The video picture stays the 
 
 * **“Add Device by Address…”** (plus menu): enter the IP address of the 3x3G. It is shown on the device’s LCD menu under Setup › Network.
 * Or drag an **SDP file** into the window. Separate video and audio SDPs can be dragged in together, or assigned to the **Video SDP** and **Audio SDP** fields in the “New Source” window.
-* Under **Advanced › NMOS & Addresses** you can scan an address range (for example `192.168.10.1-254`).
+* Under **Settings › NMOS & Addresses** you can scan an address range (for example `192.168.10.1-254`).
 
-Recently used sources appear under “Recently Used” the next time you start the app; the × next to them removes them.
+Recently used sources appear under “Recently Used” the next time you start the app; the × shown on hover or the Delete key removes them, ⌘Z brings them back.
 
 ## If there is no picture
 
@@ -65,7 +65,7 @@ The app shows in the picture and below the bar what it has **measured** (for exa
 
 | Message | What to do |
 |---|---|
-| Possibly the wrong network interface | Advanced › Network › choose the interface in the Blackmagic devices’ network |
+| Possibly the wrong network interface | Settings › Network › choose the interface in the Blackmagic devices’ network |
 | Wi-Fi selected | use a wired connection (10GbE) |
 | Sender is turned off on the device | click **Turn On…** below the picture. Blackmagic converters partly ship with their senders turned off; the display then shows “N/C”. |
 | The 3x3G display shows “N/C” | the 3x3G needs a **10 Gbit/s connection**. At 1 or 2.5 Gbit/s it does not send. Use a 10GBASE-T module in the switch; then turn on the sender below the picture. |
@@ -83,4 +83,4 @@ For feedback: **Diagnostics › Copy Report** and send the text to the person lo
 
 ## For teaching: preview vs. synchronized
 
-Under Advanced › Synchronization you can choose “Simple preview”. Each stream is then played as it arrives. With a flash-and-beep test signal, Diagnostics shows that picture and sound are then **not** in lip sync; in “Automatic” mode they are.
+Under Settings › Synchronization you can choose “Simple preview”. Each stream is then played as it arrives. With a flash-and-beep test signal, Diagnostics shows that picture and sound are then **not** in lip sync; in “Automatic” mode they are.

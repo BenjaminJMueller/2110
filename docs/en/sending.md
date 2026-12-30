@@ -27,7 +27,7 @@ The packets of a frame are spread evenly over the active frame time (profile “
 
 ## Getting it to the device
 
-1. **NMOS (recommended):** 2110 Studio announces itself as an NMOS node via mDNS (IS-04 Node API, and IS-05 for its senders). According to the Blackmagic manual, the 3x3G lists the 2110 streams available on the network in its LCD menu under *Outputs* and in Converters Setup; whether the 2110 Studio stream appears there is checked in test T10. An NMOS controller sees it as well. With a registry: enter its address under Advanced › NMOS, and 2110 Studio registers there.
+1. **NMOS (recommended):** 2110 Studio announces itself as an NMOS node via mDNS (IS-04 Node API, and IS-05 for its senders). According to the Blackmagic manual, the 3x3G lists the 2110 streams available on the network in its LCD menu under *Outputs* and in Converters Setup; whether the 2110 Studio stream appears there is checked in test T10. An NMOS controller sees it as well. With a registry: enter its address under Settings › NMOS, and 2110 Studio registers there.
 2. **IS-05 directly from 2110 Studio:** under “Send to a Device” choose the receiver (e.g. “SDI Out 1”) and click “Connect”. 2110 Studio sends the SDP to the receiver via IS-05.
 3. **SDP file:** copy or save the SDP and load it into the target device or software.
 

@@ -78,6 +78,8 @@ struct AppCommands: Commands {
                 .keyboardShortcut("o")
             Button("SDP aus Zwischenablage einfügen") { model.pasteSDP() }
                 .keyboardShortcut("v", modifiers: [.command, .shift])
+            Button("Mitschnitt öffnen …") { model.openCapture() }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
             Divider()
             Button("Manuelle Eingabe (Experte) …") { model.showManualEntry = true }
             Button("NMOS-Gerät per Adresse hinzufügen …") { model.showAddNode = true }
@@ -89,9 +91,17 @@ struct AppCommands: Commands {
             Divider()
         }
         CommandMenu("Wiedergabe") {
-            Button(tr(model.player.isActive ? "Stopp" : "Start")) { model.togglePlay() }
-                .keyboardShortcut(.return, modifiers: [.command])
+            // ⌘↩ gilt für den sichtbaren Bereich: Empfang oder Senden
+            if model.mode == .send {
+                Button(tr(model.sender.isSending ? "Senden beenden" : "Senden starten")) { model.toggleSending() }
+                    .keyboardShortcut(.return, modifiers: [.command])
+                    .disabled(model.sender.isStarting)
+            } else {
+                Button(tr(model.player.isActive ? "Stopp" : "Start")) { model.togglePlay() }
+                    .keyboardShortcut(.return, modifiers: [.command])
+            }
             Button("Demo: Testbild und Testton") {
+                model.mode = .receive
                 if model.selection == .demo { model.activate(.demo) } else { model.selection = .demo }
             }
             Divider()

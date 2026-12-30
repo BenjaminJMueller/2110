@@ -31,7 +31,7 @@ A video frame is complete only after its last packet. With ST 2110-21 “Narrow�
 
 ## Manual audio offset
 
-Under “Advanced › Audio” the sound can be delayed by 0–500 ms, for example to compensate for a display’s processing time. It **does not replace synchronization** and is not included in the measurement below.
+Under “Settings › Audio” the sound can be delayed by 0–500 ms, for example to compensate for a display’s processing time. It **does not replace synchronization** and is not included in the measurement below.
 
 ## Measuring lip sync
 

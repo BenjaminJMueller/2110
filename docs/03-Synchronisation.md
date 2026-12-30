@@ -31,7 +31,7 @@ Ein Videobild ist erst nach dem letzten Paket vollständig. Bei ST 2110-21 „Na
 
 ## 3.5 Manueller Tonversatz
 
-Unter „Erweitert › Audio“ lässt sich der Ton um 0–500 ms verzögern, z. B. um die Verarbeitungszeit eines Bildschirms auszugleichen. Er **ersetzt keine Synchronisation** und ist in der Messung (3.6) nicht enthalten.
+Unter „Einstellungen › Audio“ lässt sich der Ton um 0–500 ms verzögern, z. B. um die Verarbeitungszeit eines Bildschirms auszugleichen. Er **ersetzt keine Synchronisation** und ist in der Messung (3.6) nicht enthalten.
 
 ## 3.6 Messung der Lippensynchronität
 

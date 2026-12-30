@@ -50,6 +50,8 @@ final class AppModel {
     var showManualEntry = false
     var showAddNode = false
     var showImporter = false
+    var showMediaImporter = false
+    var showCaptureImporter = false
     var inspectorShown = false
     var isFullScreen = false
     var alert: String?
@@ -70,6 +72,8 @@ final class AppModel {
 
     /// Hinweis, wenn ein manuell gewähltes Gerät (Schnittstelle, Tonausgang) wegfällt oder zurückkommt.
     var deviceNotice: String?
+    /// Gute Nachricht (Gerät ist wieder da): grün statt orange, verschwindet von selbst.
+    private(set) var deviceNoticeResolved = false
     @ObservationIgnored private var audioNames: [String: String] = [:]
     @ObservationIgnored private var audioMissing = false
     @ObservationIgnored private var interfaceMissing = false
@@ -84,7 +88,8 @@ final class AppModel {
         GStreamerEnvironment.setUp()
         output = ExternalOutput(sink: player.sink)
         settings = AppSettings.load()
-        saved = store.load()
+        // Reihenfolge beim Start festlegen; während der Sitzung springen die Zeilen beim Anklicken nicht um.
+        saved = store.load().sorted { ($0.lastUsed ?? $0.createdAt) > ($1.lastUsed ?? $1.createdAt) }
         showOnboarding = !settings.onboardingDone
         player.interfacesProvider = { [weak self] in self?.interfaces.interfaces ?? [] }
         player.audioDeviceResolver = { [weak self] uid in
@@ -158,12 +163,12 @@ final class AppModel {
             let name = audioNames[uid] ?? tr("Das gewählte Gerät")
             if !present && !audioMissing {
                 audioMissing = true
-                deviceNotice = tr("„\(name)“ ist nicht mehr verfügbar. Der Ton läuft über den Systemausgang.")
+                showNotice(tr("„\(name)“ ist nicht mehr verfügbar. Der Ton läuft über den Systemausgang."), resolved: false)
                 player.addLog(.warning, "Tonausgang \(name) getrennt, weiter über den Systemausgang")
                 restartPlayback()
             } else if present && audioMissing {
                 audioMissing = false
-                deviceNotice = tr("„\(name)“ ist wieder verbunden und wird benutzt.")
+                showNotice(tr("„\(name)“ ist wieder verbunden und wird benutzt."), resolved: true)
                 player.addLog(.info, "Tonausgang \(name) wieder verbunden")
                 restartPlayback()
             }
@@ -176,16 +181,26 @@ final class AppModel {
             let present = interfaces.interface(named: ifName)?.ipv4 != nil
             if !present && !interfaceMissing {
                 interfaceMissing = true
-                deviceNotice = tr("Die Schnittstelle „\(ifName)“ ist nicht mehr verbunden. Kabel oder Adapter prüfen, oder unter Erweitert › Netzwerk „Automatisch“ wählen.")
+                showNotice(tr("Die Schnittstelle „\(ifName)“ ist nicht mehr verbunden. Kabel oder Adapter prüfen, oder unter Einstellungen › Netzwerk „Automatisch“ wählen."), resolved: false)
                 player.addLog(.warning, "Schnittstelle \(ifName) getrennt")
             } else if present && interfaceMissing {
                 interfaceMissing = false
-                deviceNotice = tr("Die Schnittstelle „\(ifName)“ ist wieder verbunden.")
+                showNotice(tr("Die Schnittstelle „\(ifName)“ ist wieder verbunden."), resolved: true)
                 player.addLog(.info, "Schnittstelle \(ifName) wieder verbunden, Empfang neu gestartet")
                 restartPlayback()
             }
         } else {
             interfaceMissing = false
+        }
+    }
+
+    private func showNotice(_ text: String, resolved: Bool) {
+        deviceNotice = text
+        deviceNoticeResolved = resolved
+        guard resolved else { return }
+        Task {
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            if deviceNotice == text { deviceNotice = nil }
         }
     }
 
@@ -396,11 +411,21 @@ final class AppModel {
     }
 
     func upsert(_ s: SavedSource) {
-        if let i = saved.firstIndex(where: { $0.id == s.id }) { saved[i] = s } else { saved.append(s) }
+        if let i = saved.firstIndex(where: { $0.id == s.id }) { saved[i] = s } else { saved.insert(s, at: 0) }
         store.save(saved)
     }
 
-    func delete(_ id: UUID) {
+    /// Entfernt eine Quelle; mit `undo` lässt sich das über ⌘Z zurücknehmen.
+    func delete(_ id: UUID, undo: UndoManager? = nil) {
+        guard let index = saved.firstIndex(where: { $0.id == id }) else { return }
+        let removed = saved[index]
+        undo?.registerUndo(withTarget: self) { target in
+            MainActor.assumeIsolated {
+                target.saved.insert(removed, at: min(index, target.saved.count))
+                target.store.save(target.saved)
+            }
+        }
+        undo?.setActionName(tr("Quelle entfernen"))
         if player.current?.id == id { player.stop() }
         saved.removeAll { $0.id == id }
         store.save(saved)
@@ -422,6 +447,51 @@ final class AppModel {
     func edit(_ id: UUID) {
         guard let s = saved.first(where: { $0.id == id }) else { return }
         editor = EditorRequest(source: s, isNew: false)
+    }
+
+    /// Dateien aus Finder oder Dialog: Mitschnitte in die Analyse, alles andere als SDP.
+    func openFiles(_ urls: [URL]) {
+        let captures = urls.filter { ["pcap", "pcapng", "cap"].contains($0.pathExtension.lowercased()) }
+        let others = urls.filter { !captures.contains($0) }
+        if !captures.isEmpty {
+            mode = .analyze
+            for u in captures { analysis.open(u) }
+        }
+        if !others.isEmpty { importFiles(others) }
+    }
+
+    /// Befehl „Mitschnitt öffnen“: erst in die Analyse wechseln, dann den Dialog zeigen.
+    func openCapture() {
+        let wait = mode != .analyze
+        mode = .analyze
+        Task {
+            if wait { try? await Task.sleep(nanoseconds: 200_000_000) }
+            showCaptureImporter = true
+        }
+    }
+
+    // MARK: Sendequelle
+
+    /// Kennung der Sendequelle für Listen und Menüs: „bars“, „sync“, „file“ oder „cam:<ID>“.
+    var sendSourceTag: String {
+        switch sender.source {
+        case .bars: return "bars"
+        case .syncTest: return "sync"
+        case .file: return "file"
+        case .camera(let id): return "cam:" + (id ?? "")
+        }
+    }
+
+    func chooseSendSource(_ tag: String) {
+        guard !sender.isSending, !sender.isStarting else { return }
+        if tag == "bars" { sender.source = .bars }
+        else if tag == "sync" { sender.source = .syncTest }
+        else if tag == "file" { showMediaImporter = true }
+        else if tag.hasPrefix("cam:") { sender.source = .camera(String(tag.dropFirst(4))) }
+    }
+
+    func toggleSending() {
+        if sender.isSending { sender.stop() } else if !sender.isStarting { Task { await sender.start() } }
     }
 
     /// Importiert SDP-Dateien. Video- und Audio-SDPs werden zu einer Quelle

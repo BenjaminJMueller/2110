@@ -16,7 +16,7 @@ Für alle, die Bild und Ton von Blackmagic-ST-2110-Geräten am Mac sehen und hö
 1. Den Mac über einen 10-GbE-Adapter (zum Beispiel für Thunderbolt) per Netzwerkkabel mit dem ST-2110-Switch verbinden oder direkt mit der Buchse „10G Ethernet“ am 2110 IP Converter 3x3G.
 2. Die App öffnen.
 3. Links unter **„Im Netzwerk“** erscheinen die Blackmagic-Eingänge, zum Beispiel „Studio Converter – SDI 1“. Einen davon anklicken.
-4. Bild und Ton laufen jetzt. Unten in der Leiste zeigt ein grüner Punkt „Empfang, mit PTP synchronisiert“ oder „Empfang, zeitlich abgestimmt“.
+4. Bild und Ton laufen jetzt. Unten in der Leiste zeigt ein grünes Häkchen „Empfang, mit PTP synchronisiert“ oder „Empfang, zeitlich abgestimmt“.
 
 | Bedienelement | Funktion | Tastatur |
 |---|---|---|
@@ -24,14 +24,14 @@ Für alle, die Bild und Ton von Blackmagic-ST-2110-Geräten am Mac sehen und hö
 | Kopfhörer-Menü | Kanalpaar (1+2, 3+4 …), Einzelkanal oder frei wählbares Paar | ⌘[ / ⌘] |
 | Lautsprecher-Symbol, Regler | Stumm, Lautstärke | M, ⌘↑ / ⌘↓ |
 | HiFi-Symbol | Audioausgabegerät (Standard: Systemausgang) | |
-| Pfeile | Vollbild (Esc beendet) | ⌃⌘F |
+| Pfeile oder Doppelklick aufs Bild | Vollbild (Esc beendet); die Symbolleiste erscheint am oberen Rand | ⌃⌘F |
 | Zweiter Bildschirm (Symbolleiste) | Bild randlos auf Monitor oder Beamer, Bedienung bleibt im Hauptfenster | ⌘⇧B |
 | Diagnose (Symbolleiste) | Formate, Paketverluste, Synchronisation, PTP, Aufzeichnen | ⌘I |
 | Modus | Empfangen, Senden, Analysieren | ⌘1, ⌘2, ⌘3 |
-| „?“ (Symbolleiste) | Erklärung „So funktioniert ST 2110“ | |
-| Erweitert (Symbolleiste) | Netzwerk, Synchronisation, NMOS, Adressbereiche | ⌘, |
+| Hilfe (Menüleiste) | Erklärung „So funktioniert ST 2110“ | |
+| Einstellungen (Symbolleiste) | Darstellung, Netzwerk, Synchronisation, Audio, NMOS, Adressbereiche | ⌘, |
 
-Die Pegelanzeige zeigt alle Kanäle; abgehörte Kanäle sind umrandet.
+Die Pegelanzeige zeigt alle Kanäle in dBFS: grün bis −18 (Referenzpegel), gelb bis −9 (Höchstpegel nach EBU R 68), darüber rot. Abgehörte Kanäle sind umrandet.
 
 ## Ausgabe auf einem zweiten Bildschirm
 
@@ -39,11 +39,11 @@ Monitor oder Beamer anschließen und in *Systemeinstellungen › Displays* „Er
 
 ## Senden
 
-Oben in der Symbolleiste **Senden** wählen (⌘2). Quelle wählen (Testbild, Lippensynchron-Test, Videodatei oder Kamera), Format und Audiokanäle einstellen, **Senden starten**. Unter „An ein Gerät senden“ lässt sich ein Blackmagic-Ausgang direkt verbinden; ansonsten den 2110-Studio-Strom am Gerät auswählen. Details: [09-Senden](09-Senden.md).
+Oben in der Symbolleiste **Senden** wählen (⌘2). Links oder in der Karte „Quelle“ Testbild, Lippensynchron-Test, Videodatei oder Kamera wählen, Format und Ziel einstellen, **Senden starten** (⌘↩). Unter „Empfänger“ lässt sich ein Blackmagic-Ausgang direkt verbinden; ansonsten den 2110-Studio-Strom am Gerät auswählen. Details: [09-Senden](09-Senden.md).
 
 ## Analysieren
 
-**Analysieren** (⌘3) öffnet pcap- oder pcapng-Mitschnitte (z. B. aus Wireshark). Beim Empfang erstellt **Diagnose › 10 s aufzeichnen und analysieren** einen Mitschnitt und öffnet ihn sofort. Links stehen die gefundenen Ströme, rechts Kennzahlen, ein Diagramm und verständliche Befunde. Details: [08-Analyse](08-Analyse.md).
+**Analysieren** (⌘3) öffnet pcap- oder pcapng-Mitschnitte (z. B. aus Wireshark), auch mit ⇧⌘O oder durch Ziehen ins Fenster. Beim Empfang erstellt **Diagnose › Mitschnitt › 10 s** einen Mitschnitt und öffnet ihn sofort. Links stehen die gefundenen Ströme, rechts Kennzahlen, Befunde und ein Diagramm. Details: [08-Analyse](08-Analyse.md).
 
 ## Darstellung
 
@@ -53,9 +53,9 @@ Hell, Dunkel oder wie das System: Einstellungen (⌘,) › Allgemein. Das Videob
 
 * **„Gerät per Adresse hinzufügen …“** (Plus-Menü): IP-Adresse des 3x3G eintragen. Sie steht am Gerät im LCD-Menü unter Setup › Netzwerk.
 * Oder eine **SDP-Datei** ins Fenster ziehen. Getrennte Video- und Audio-SDPs lassen sich zusammen ziehen bzw. im Fenster „Neue Quelle“ den Feldern **Video-SDP** und **Audio-SDP** zuordnen.
-* Unter **Erweitert › NMOS & Adressen** kann ein Adressbereich (z. B. `192.168.10.1-254`) durchsucht werden.
+* Unter **Einstellungen › NMOS & Adressen** kann ein Adressbereich (z. B. `192.168.10.1-254`) durchsucht werden.
 
-Zuletzt verwendete Quellen erscheinen beim nächsten Start unter „Zuletzt verwendet“; das × daneben entfernt sie.
+Zuletzt verwendete Quellen erscheinen beim nächsten Start unter „Zuletzt verwendet“; das × beim Überfahren mit der Maus oder die Löschtaste entfernt sie, ⌘Z holt sie zurück.
 
 ## Wenn kein Bild kommt
 
@@ -63,7 +63,7 @@ Die App zeigt im Bild und unter der Leiste, was sie **gemessen** hat (z. B. „K
 
 | Meldung | Was tun |
 |---|---|
-| Möglicherweise falsche Netzwerkschnittstelle | Erweitert › Netzwerk › Schnittstelle wählen, die im Netz der Blackmagic-Geräte liegt |
+| Möglicherweise falsche Netzwerkschnittstelle | Einstellungen › Netzwerk › Schnittstelle wählen, die im Netz der Blackmagic-Geräte liegt |
 | WLAN ausgewählt | Kabelverbindung (10 GbE) verwenden |
 | Sender ist am Gerät deaktiviert | Unter dem Bild auf **Einschalten …** klicken. Blackmagic-Converter liefern ihre Sender teils ausgeschaltet aus; das Display zeigt dann „N/C“. |
 | Display des 3x3G zeigt „N/C“ | Der 3x3G braucht eine **10-Gbit/s-Verbindung**. Mit 1 oder 2,5 Gbit/s sendet er nicht. Am Switch ein 10GBASE-T-Modul verwenden; danach den Sender unter dem Bild einschalten. |
@@ -81,4 +81,4 @@ Für Rückmeldungen: **Diagnose › Bericht kopieren** und den Text an die Betre
 
 ## Für die Lehre: Vorschau vs. synchron
 
-Unter Erweitert › Synchronisation lässt sich „Einfache Vorschau“ wählen. Dann wird jeder Strom bei Ankunft ausgegeben. Mit einem Blitz/Piep-Testsignal zeigt die Diagnose, dass Bild und Ton dann **nicht** lippensynchron sind; im Modus „Automatisch“ sind sie es.
+Unter Einstellungen › Synchronisation lässt sich „Einfache Vorschau“ wählen. Dann wird jeder Strom bei Ankunft ausgegeben. Mit einem Blitz/Piep-Testsignal zeigt die Diagnose, dass Bild und Ton dann **nicht** lippensynchron sind; im Modus „Automatisch“ sind sie es.

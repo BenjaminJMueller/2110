@@ -40,11 +40,14 @@ struct ExplainerView: View {
             HStack(spacing: 12) {
                 HStack(spacing: 7) {
                     ForEach(0..<Self.pageCount, id: \.self) { i in
-                        Capsule()
-                            .fill(i == page ? Color.accentColor : Color.primary.opacity(0.15))
-                            .frame(width: i == page ? 22 : 8, height: 8)
-                            .contentShape(Rectangle())
-                            .onTapGesture { go(i) }
+                        Button { go(i) } label: {
+                            Capsule()
+                                .fill(i == page ? Color.accentColor : Color.primary.opacity(0.2))
+                                .frame(width: i == page ? 22 : 8, height: 8)
+                                .padding(.vertical, 8)
+                                .contentShape(Rectangle())
+                        }
+                            .buttonStyle(.plain)
                             .accessibilityLabel(tr("Seite \(i + 1) von \(Self.pageCount)"))
                             .accessibilityAddTraits(i == page ? .isSelected : [])
                     }
@@ -285,9 +288,7 @@ private struct ReadyPage: View {
                     .controlButtonStyle(prominent: true)
                     .controlSize(.large)
                 Button("Datenschutz-Einstellungen öffnen") {
-                    if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork") {
-                        NSWorkspace.shared.open(u)
-                    }
+                    SystemSettings.openLocalNetwork()
                 }
                 .buttonStyle(.link)
                 .font(.callout)
@@ -460,7 +461,7 @@ private struct TimestampStrip: View {
                 let r = CGRect(x: x0 + CGFloat(f) * 20 * msPx * 0.9, y: 0, width: 20 * msPx * 0.9 - 4, height: rowH - 6)
                 ctx.fill(Path(roundedRect: r, cornerRadius: 4), with: .color(f == 2 ? .accentColor : .primary.opacity(0.12)))
             }
-            for p in 0..<90 {
+            for p in 0..<100 {
                 let x = x0 + CGFloat(p) * msPx * 0.9
                 let r = CGRect(x: x, y: rowH + 8, width: max(1, msPx * 0.9 - 1.5), height: rowH - 6)
                 let inFrame = p >= 40 && p < 60

@@ -27,7 +27,7 @@ Die Pakete eines Bildes werden gleichmäßig über die aktive Bildzeit verteilt 
 
 ## Ans Gerät bringen
 
-1. **NMOS (empfohlen):** 2110 Studio kündigt sich als NMOS-Knoten per mDNS an (IS-04, Node API, und IS-05 für die Sender). Laut Blackmagic-Handbuch listet der 3x3G im LCD-Menü unter *Outputs* bzw. in Converters Setup die verfügbaren 2110-Ströme im Netz; ob dort auch der 2110-Studio-Strom erscheint, wird in Test T10 geprüft. Ein NMOS-Controller sieht ihn ebenfalls. Mit Registry: Adresse unter Erweitert › NMOS eintragen, 2110 Studio registriert sich dort.
+1. **NMOS (empfohlen):** 2110 Studio kündigt sich als NMOS-Knoten per mDNS an (IS-04, Node API, und IS-05 für die Sender). Laut Blackmagic-Handbuch listet der 3x3G im LCD-Menü unter *Outputs* bzw. in Converters Setup die verfügbaren 2110-Ströme im Netz; ob dort auch der 2110-Studio-Strom erscheint, wird in Test T10 geprüft. Ein NMOS-Controller sieht ihn ebenfalls. Mit Registry: Adresse unter Einstellungen › NMOS eintragen, 2110 Studio registriert sich dort.
 2. **IS-05 direkt aus 2110 Studio:** Unter „An ein Gerät senden“ den Empfänger wählen (z. B. „SDI Out 1“) und „Verbinden“. 2110 Studio überträgt die SDP per IS-05 an den Empfänger.
 3. **SDP-Datei:** SDP kopieren oder speichern und in das Zielgerät bzw. die Zielsoftware laden.
 

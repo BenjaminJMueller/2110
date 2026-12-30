@@ -8,64 +8,59 @@ import UniformTypeIdentifiers
 /// angeboten und auf Wunsch per IS-05 mit einem Empfänger verbunden.
 struct SendView: View {
     @Environment(AppModel.self) private var model
-    @State private var importing = false
     @State private var confirmTarget: DiscoveredDestination?
     @State private var showNetwork = false
 
     var body: some View {
         @Bindable var s = model.sender
+        @Bindable var app = model
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header(s)
 
                 // Signalweg: Quelle → Format → Ziel
                 HStack(spacing: 0) {
-                    Menu {
-                        Button { sourceBinding.wrappedValue = "bars" } label: { Label("Testbild mit 1-kHz-Ton", systemImage: "chart.bar.fill") }
-                        Button { sourceBinding.wrappedValue = "sync" } label: { Label("Lippensynchron-Test", systemImage: "bolt.fill") }
-                        Button { importing = true } label: { Label("Videodatei …", systemImage: "film.fill") }
-                        if !CaptureFeeder.cameras.isEmpty {
-                            Divider()
-                            ForEach(CaptureFeeder.cameras, id: \.uniqueID) { c in
-                                Button { sourceBinding.wrappedValue = "cam:" + c.uniqueID } label: { Label(tr(c.localizedName), systemImage: "video.fill") }
+                    station(locked: s.isSending) {
+                        Menu {
+                            Button { model.chooseSendSource("bars") } label: { Label("Testbild mit 1-kHz-Ton", systemImage: "chart.bar.fill") }
+                            Button { model.chooseSendSource("sync") } label: { Label("Lippensynchron-Test", systemImage: "bolt.fill") }
+                            Button { model.chooseSendSource("file") } label: { Label("Videodatei …", systemImage: "film.fill") }
+                            if !CaptureFeeder.cameras.isEmpty {
+                                Divider()
+                                ForEach(CaptureFeeder.cameras, id: \.uniqueID) { c in
+                                    Button { model.chooseSendSource("cam:" + c.uniqueID) } label: { Label(tr(c.localizedName), systemImage: "video.fill") }
+                                }
                             }
-                        }
-                    } label: {
-                        PathCard(step: "Quelle", icon: sourceIcon(s), value: sourceTitle(s), detail: sourceDetail(s), active: s.isSending)
-                    }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-                    .disabled(s.isSending)
+                        } label: { sourceCard(s) }
+                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                    } card: { sourceCard(s) }
 
                     PathConnector(active: s.isSending)
 
-                    Menu {
-                        Picker("Video", selection: $s.format) {
-                            ForEach(SenderController.Format.allCases) { f in Text(f.rawValue).tag(f) }
-                        }
-                        .pickerStyle(.inline)
-                        Divider()
-                        Picker("Audiokanäle", selection: $s.audioChannels) {
-                            Text("aus").tag(0)
-                            ForEach([2, 4, 8, 16], id: \.self) { n in Text(tr("\(n) Kanäle")).tag(n) }
-                        }
-                        Toggle("Paketzeit 0,125 ms", isOn: ptimeBinding)
-                            .disabled(s.audioChannels > 8 || s.audioChannels == 0)
-                    } label: {
-                        PathCard(step: "Format", icon: "rectangle.on.rectangle", value: s.format.rawValue,
-                                 detail: formatDetail(s), active: s.isSending, warn: rateWarning)
-                    }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-                    .disabled(s.isSending)
+                    station(locked: s.isSending) {
+                        Menu {
+                            Picker("Video", selection: $s.format) {
+                                ForEach(SenderController.Format.allCases) { f in Text(f.rawValue).tag(f) }
+                            }
+                            .pickerStyle(.inline)
+                            Divider()
+                            Picker("Audiokanäle", selection: $s.audioChannels) {
+                                Text("aus").tag(0)
+                                ForEach([2, 4, 8, 16], id: \.self) { n in Text(tr("\(n) Kanäle")).tag(n) }
+                            }
+                            Toggle("Paketzeit 0,125 ms", isOn: ptimeBinding)
+                                .disabled(s.audioChannels > 8 || s.audioChannels == 0)
+                        } label: { formatCard(s) }
+                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                    } card: { formatCard(s) }
 
                     PathConnector(active: s.isSending)
 
-                    Button { showNetwork = true } label: {
-                        PathCard(step: "Ziel", icon: "network", value: s.videoAddress.isEmpty ? "–" : s.videoAddress,
-                                 detail: destinationSummary(s), active: s.isSending)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(s.isSending)
-                    .popover(isPresented: $showNetwork, arrowEdge: .bottom) { networkForm(s).frame(width: 340).padding(16) }
+                    station(locked: s.isSending) {
+                        Button { showNetwork = true } label: { destinationCard(s) }
+                            .buttonStyle(.plain)
+                            .popover(isPresented: $showNetwork, arrowEdge: .bottom) { networkForm(s).frame(width: 340).padding(16) }
+                    } card: { destinationCard(s) }
                 }
 
                 if let m = s.message {
@@ -156,7 +151,7 @@ struct SendView: View {
             .frame(maxWidth: .infinity)
             .animation(.smooth, value: s.isSending)
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.movie, .video, .audiovisualContent]) { r in
+        .fileImporter(isPresented: $app.showMediaImporter, allowedContentTypes: [.movie, .video, .audiovisualContent]) { r in
             if case .success(let u) = r {
                 _ = u.startAccessingSecurityScopedResource()
                 s.source = .file(u)
@@ -170,6 +165,42 @@ struct SendView: View {
         .onAppear {
             if s.videoAddress.isEmpty { s.suggestAddresses(range: model.settings.multicastRange, interface: chosenInterface) }
         }
+    }
+
+    /// Station im Signalweg: vor dem Start ein Menü, beim Senden nur noch Anzeige (gut lesbar statt ausgegraut).
+    @ViewBuilder
+    private func station<Control: View, Card: View>(locked: Bool, @ViewBuilder control: () -> Control,
+                                                    @ViewBuilder card: () -> Card) -> some View {
+        if locked { card().help("Während des Sendens nicht änderbar") } else { control() }
+    }
+
+    private func sourceCard(_ s: SenderController) -> some View {
+        PathCard(step: "Quelle", icon: sourceIcon(s), value: sourceTitle(s), detail: sourceDetail(s), active: s.isSending)
+    }
+
+    private func formatCard(_ s: SenderController) -> some View {
+        PathCard(step: "Format", icon: "rectangle.on.rectangle", value: s.format.rawValue,
+                 detail: formatDetail(s), active: s.isSending, warn: rateWarning)
+    }
+
+    private func destinationCard(_ s: SenderController) -> some View {
+        PathCard(step: "Ziel", icon: "network", value: s.videoAddress.isEmpty ? "–" : s.videoAddress,
+                 detail: destinationSummary(s), active: s.isSending, warn: addressProblem(s) != nil)
+    }
+
+    /// Fehler in den Zieladressen schon bei der Eingabe zeigen, nicht erst beim Start.
+    private func addressProblem(_ s: SenderController) -> String? {
+        for (a, n) in [(s.videoAddress, "Video"), (s.audioAddress, "Audio")] where !a.isEmpty {
+            guard let ip = IPv4(a) else { return "\(n): „\(a)“ ist keine gültige IPv4-Adresse." }
+            if ip.isMulticast, let rs = AddressRange.parseList(model.settings.multicastRange), !rs.isEmpty,
+               !rs.contains(where: { $0.contains(ip) }) {
+                return "\(n): \(a) liegt außerhalb des eingestellten Multicast-Bereichs (\(model.settings.multicastRange))."
+            }
+        }
+        if s.audioChannels > 0, s.audioPort == nil, !s.videoAddress.isEmpty, s.videoAddress == s.audioAddress {
+            return "Video und Audio haben dieselbe Adresse."
+        }
+        return nil
     }
 
     private func sourceIcon(_ s: SenderController) -> String {
@@ -225,6 +256,11 @@ struct SendView: View {
             SettingRow("Port") {
                 TextField("Port", value: $s.port, format: .number.grouping(.never)).frame(width: 70).multilineTextAlignment(.trailing)
             }
+            if let p = addressProblem(s) {
+                Label(tr(p), systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Button("Adressen vorschlagen") { s.suggestAddresses(range: model.settings.multicastRange, interface: chosenInterface) }
                 .controlSize(.small)
             Divider()
@@ -245,64 +281,14 @@ struct SendView: View {
         }
     }
 
-    @ViewBuilder
-    private func sourcePicker(_ s: SenderController) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Quelle").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.leading, 4)
-            HStack(spacing: 12) {
-                SourceTile(icon: "chart.bar.fill", title: "Testbild", subtitle: "Farbbalken, 1 kHz", selected: sourceBinding.wrappedValue == "bars") { sourceBinding.wrappedValue = "bars" }
-                SourceTile(icon: "bolt.fill", title: "Lippensynchron", subtitle: "Blitz und Piep", selected: sourceBinding.wrappedValue == "sync") { sourceBinding.wrappedValue = "sync" }
-                SourceTile(icon: "film.fill", title: "Videodatei", subtitle: fileName(s) ?? "H.264, HEVC, ProRes", selected: sourceBinding.wrappedValue == "file") { importing = true }
-                SourceTile(icon: "video.fill", title: "Kamera", subtitle: cameraName(s) ?? "Kamera wählen", selected: sourceBinding.wrappedValue.hasPrefix("cam:")) {
-                    if let c = CaptureFeeder.cameras.first { sourceBinding.wrappedValue = "cam:" + c.uniqueID }
-                }
-            }
-            .disabled(s.isSending)
-            if case .camera = s.source {
-                HStack(spacing: 16) {
-                    Picker("Kamera", selection: sourceBinding) {
-                        ForEach(CaptureFeeder.cameras, id: \.uniqueID) { c in Text(tr(c.localizedName)).tag("cam:" + c.uniqueID) }
-                    }
-                    .fixedSize()
-                    Picker("Mikrofon", selection: sMicrophone) {
-                        Text("Standard").tag(String?.none)
-                        ForEach(CaptureFeeder.microphones, id: \.uniqueID) { m in Text(tr(m.localizedName)).tag(Optional(m.uniqueID)) }
-                    }
-                    .fixedSize()
-                }
-                .disabled(s.isSending)
-                .padding(.leading, 4)
-            }
-        }
-    }
-
     private var sMicrophone: Binding<String?> {
         let sender: SenderController = model.sender
         return Binding<String?>(get: { sender.microphoneID }, set: { sender.microphoneID = $0 })
     }
 
-    private func fileName(_ s: SenderController) -> String? {
-        if case .file(let u) = s.source { return u.lastPathComponent }
-        return nil
-    }
-
     private func cameraName(_ s: SenderController) -> String? {
         if case .camera(let id) = s.source { return CaptureFeeder.cameras.first { $0.uniqueID == id }?.localizedName }
         return nil
-    }
-
-    private func destinationDetail(_ d: DiscoveredDestination) -> String {
-        var parts: [String] = []
-        if d.video != nil { parts.append("Video") }
-        if !d.audio.isEmpty { parts.append("Audio") }
-        let kinds: String = parts.joined(separator: " + ")
-        return d.pairingCertain ? kinds : kinds + " (Zuordnung vermutet)"
-    }
-
-    private var channelsLabel: String {
-        let n: Int = model.sender.audioChannels
-        let value: String = n == 0 ? "aus" : String(n)
-        return "Audiokanäle: " + value
     }
 
     private var ptimeBinding: Binding<Bool> {
@@ -329,22 +315,6 @@ struct SendView: View {
         return i.isWireless || (i.linkSpeedBps > 0 && Double(i.linkSpeedBps) < model.sender.format.gbps * 1.1e9)
     }
 
-    private var sourceBinding: Binding<String> {
-        Binding(get: {
-            switch model.sender.source {
-            case .bars: return "bars"
-            case .syncTest: return "sync"
-            case .file: return "file"
-            case .camera(let id): return "cam:" + (id ?? "")
-            }
-        }, set: { v in
-            if v == "bars" { model.sender.source = .bars }
-            else if v == "sync" { model.sender.source = .syncTest }
-            else if v == "file" { importing = true }
-            else if v.hasPrefix("cam:") { model.sender.source = .camera(String(v.dropFirst(4))) }
-        })
-    }
-
     private func header(_ s: SenderController) -> some View {
         HStack(spacing: 16) {
             Image(systemName: "dot.radiowaves.up.forward")
@@ -355,22 +325,21 @@ struct SendView: View {
                 .frame(width: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(tr(s.isSending ? "Sendet" : "Bereit zum Senden")).font(.title2.weight(.semibold))
-                Text(tr(s.isSending ? s.format.rawValue + " an " + s.videoAddress : "Quelle, Format und Netzwerk wählen, dann starten."))
+                Text(tr(s.isSending ? s.format.rawValue + " an " + s.videoAddress : "Quelle, Format und Ziel wählen."))
                     .font(.callout).foregroundStyle(.secondary)
             }
             Spacer()
             if s.isStarting { ProgressView().controlSize(.small) }
             Button {
-                if s.isSending { s.stop() } else { Task { await s.start() } }
+                model.toggleSending()
             } label: {
-                Label(tr(s.isSending ? "Beenden" : "Senden"), systemImage: s.isSending ? "stop.fill" : "play.fill")
+                Label(tr(s.isSending ? "Beenden" : "Senden starten"), systemImage: s.isSending ? "stop.fill" : "play.fill")
                     .contentTransition(.symbolEffect(.replace))
                     .frame(minWidth: 100)
             }
             .controlButtonStyle(prominent: !s.isSending)
             .controlSize(.extraLarge)
             .disabled(s.isStarting)
-            .keyboardShortcut(.return, modifiers: [.command])
             .help(tr(s.isSending ? "Senden beenden (⌘↩)" : "Senden starten (⌘↩)"))
         }
         .padding(16)
@@ -379,61 +348,6 @@ struct SendView: View {
 
     private func card<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         GroupedBox(title) { content() }
-    }
-}
-
-
-/// Auswählbare Kachel für die Sendequelle.
-private struct SourceTile: View {
-    let icon: String
-    let title: String
-    let subtitle: String
-    let selected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 26))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                    .frame(height: 32)
-                Text(tr(title)).font(.callout.weight(.semibold)).foregroundStyle(.primary)
-                Text(tr(subtitle)).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16).padding(.horizontal, 8)
-            .background(selected ? Color.accentColor.opacity(0.12) : Color(nsColor: .quaternarySystemFill),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(selected ? Color.accentColor : Color(nsColor: .separatorColor).opacity(0.5), lineWidth: selected ? 2 : 0.5))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .animation(.smooth(duration: 0.2), value: selected)
-    }
-}
-
-/// Große Kennzahl beim Senden.
-private struct Metric: View {
-    let label: String
-    let value: String
-    let note: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(tr(label)).font(.caption).foregroundStyle(.secondary)
-            Text(tr(value)).font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
-                .contentTransition(.numericText())
-                .lineLimit(1).minimumScaleFactor(0.6)
-            if let note { Text(tr(note)).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .cardBackground()
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -451,10 +365,12 @@ private struct PathCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(tr(step)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+                Text(tr(step)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
-                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
-                    .opacity(hovering ? 1 : 0.6)
+                if !active {
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                        .foregroundStyle(hovering ? .primary : .secondary)
+                }
             }
             ZStack {
                 Circle().fill((active ? Color.accentColor : Color.secondary).opacity(0.14))
@@ -475,7 +391,7 @@ private struct PathCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(Color(nsColor: .quaternarySystemFill).opacity(hovering ? 1.6 : 1),
+        .background(Color(nsColor: .quaternarySystemFill).opacity(hovering && !active ? 1.6 : 1),
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
             .strokeBorder(active ? Color.accentColor.opacity(0.5) : Color(nsColor: .separatorColor).opacity(0.5), lineWidth: active ? 1.5 : 0.5))

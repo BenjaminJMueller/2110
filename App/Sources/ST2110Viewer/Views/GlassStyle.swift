@@ -168,3 +168,68 @@ struct SwitchRow: View {
         }
     }
 }
+
+/// Zustand mit Farbe und eigener Form: auch ohne Farbunterscheidung erkennbar.
+enum StatusKind {
+    case ok, note, error, waiting, idle, demo
+
+    /// Stufe eines Befunds (0 in Ordnung, 1 Hinweis, 2 Fehler)
+    init(level: Int, missing: Bool = false) {
+        self = missing ? .idle : level >= 2 ? .error : level == 1 ? .note : .ok
+    }
+
+    var symbol: String {
+        switch self {
+        case .ok: return "checkmark.circle.fill"
+        case .note: return "exclamationmark.triangle.fill"
+        case .error: return "xmark.octagon.fill"
+        case .waiting: return "clock.fill"
+        case .idle: return "pause.circle.fill"
+        case .demo: return "tv.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .ok: return .green
+        case .note, .waiting, .demo: return .orange
+        case .error: return .red
+        case .idle: return .secondary
+        }
+    }
+}
+
+struct StatusIcon: View {
+    let kind: StatusKind
+    var size: CGFloat = 12
+
+    var body: some View {
+        Image(systemName: kind.symbol)
+            .font(.system(size: size))
+            .foregroundStyle(kind.color)
+            .frame(width: size + 4)
+    }
+}
+
+/// Schaltfläche, die die Einstellungen im passenden Bereich öffnet.
+struct OpenSettingsButton: View {
+    let title: String
+    let tab: SettingsTab
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        Button(tr(title)) {
+            UserDefaults.standard.set(tab.rawValue, forKey: SettingsTab.key)
+            openSettings()
+        }
+    }
+}
+
+enum SystemSettings {
+    /// Systemeinstellungen › Datenschutz & Sicherheit › Lokales Netzwerk
+    static func openLocalNetwork() {
+        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork") {
+            NSWorkspace.shared.open(u)
+        }
+    }
+}

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Benutzereinstellungen (UserDefaults). Technische Parameter erscheinen in der
-/// Oberfläche gebündelt unter „Erweitert“.
+/// Oberfläche gebündelt unter „Einstellungen“.
 struct AppSettings: Codable, Equatable {
     enum SyncChoice: Int, Codable, CaseIterable, Identifiable {
         case automatic = 0      // PTP versuchen, sonst RTP-abgestimmt

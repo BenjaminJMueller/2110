@@ -41,7 +41,7 @@ final class NMOSDiscovery {
             browse(type: "_nmos-node._tcp", registry: false)
             browse(type: "_nmos-query._tcp", registry: true)
         } else {
-            browserState = "aus (in „Erweitert“ deaktiviert)"
+            browserState = "aus (in den Einstellungen deaktiviert)"
         }
         for n in settings.manualNodes { addManual(n, registry: false) }
         if !settings.registryURL.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -182,7 +182,7 @@ final class NMOSDiscovery {
         }
     }
 
-    /// Durchsucht die in „Erweitert“ eingestellten Adressbereiche nach NMOS-Knoten.
+    /// Durchsucht die in „Einstellungen“ eingestellten Adressbereiche nach NMOS-Knoten.
     func scan(ranges: String, ports: String) async -> String {
         guard let rs = AddressRange.parseList(ranges), !rs.isEmpty else {
             return "Adressbereich nicht lesbar. Beispiel: 192.168.10.1-254 oder 192.168.10.0/24"

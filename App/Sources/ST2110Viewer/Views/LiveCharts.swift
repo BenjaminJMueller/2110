@@ -97,6 +97,8 @@ struct InfoButton: View {
     var body: some View {
         Button { shown.toggle() } label: {
             Image(systemName: "info.circle").font(.caption).foregroundStyle(.secondary)
+                .padding(3)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(tr(text))

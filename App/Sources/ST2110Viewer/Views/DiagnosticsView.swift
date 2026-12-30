@@ -34,15 +34,9 @@ struct DiagnosticsView: View {
                     .help("Diagnosebericht als Textdatei speichern")
                 }
 
-                if p.isActive && !p.isDemo {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                        LiveChartTile(title: "Datenrate", unit: "Mbit/s", series: p.live.rate)
-                        LiveChartTile(title: "Bildrate", unit: "B/s", series: p.live.fps, format: "%.2f")
-                        LiveChartTile(title: "Verlust Video", unit: "%", series: p.live.loss, format: "%.2f", warnAbove: 0.01,
-                                      info: "Anteil der Videopakete, die in der letzten Sekunde gefehlt haben.")
-                        LiveChartTile(title: "Laufzeit", unit: "ms", series: p.live.transit, format: "%.1f",
-                                      info: "Zeit von der Aufnahme beim Sender bis zur Ankunft am Mac, aus den RTP-Zeitstempeln.")
-                    }
+                if p.current == nil {
+                    Text("Keine Quelle ausgewählt").font(.callout).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity).padding(.vertical, 24)
                 }
 
                 if !p.hints.isEmpty {
@@ -63,6 +57,17 @@ struct DiagnosticsView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+
+                if p.isActive && !p.isDemo {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        LiveChartTile(title: "Datenrate", unit: "Mbit/s", series: p.live.rate)
+                        LiveChartTile(title: "Bildrate", unit: "B/s", series: p.live.fps, format: "%.2f")
+                        LiveChartTile(title: "Verlust Video", unit: "%", series: p.live.loss, format: "%.2f", warnAbove: 0.01,
+                                      info: "Anteil der Videopakete, die in der letzten Sekunde gefehlt haben.")
+                        LiveChartTile(title: "Laufzeit", unit: "ms", series: p.live.transit, format: "%.1f",
+                                      info: "Zeit von der Aufnahme beim Sender bis zur Ankunft am Mac, aus den RTP-Zeitstempeln.")
                     }
                 }
 
@@ -139,15 +144,17 @@ struct DiagnosticsView: View {
                     }
                 }
 
-                section("Quelle") {
-                    row("Name", p.current?.name ?? "–")
-                    row("Herkunft", p.isDemo ? "Demo" : origin)
-                    if let i = p.interface { row("Schnittstelle", i.displayName) }
+                if let c = p.current {
+                    section("Quelle") {
+                        row("Name", c.name)
+                        row("Herkunft", p.isDemo ? "Demo" : origin)
+                        if let i = p.interface { row("Schnittstelle", i.displayName) }
+                    }
                 }
                 if p.current?.nmos != nil {
                     SenderControlSection()
                 }
-                section("Ereignisse") {
+                if !p.log.isEmpty { section("Ereignisse") {
                     ForEach(collapsedLog(p.log.suffix(60))) { e in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(e.date, style: .time).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -161,7 +168,7 @@ struct DiagnosticsView: View {
                         }
                         .help(tr(e.text))
                     }
-                }
+                } }
             }
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -234,6 +241,7 @@ struct DiagnosticsView: View {
             Spacer(minLength: 8)
             Text(tr(v)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 .monospacedDigit()
+                .textSelection(.enabled)
                 .help(tr(v))
         }
         .font(.callout)
@@ -252,7 +260,7 @@ struct DiagnosticsView: View {
     }
 }
 
-/// IS-05: Senderstatus anzeigen und – nach Freischaltung in „Erweitert“ –
+/// IS-05: Senderstatus anzeigen und – nach Freischaltung in „Einstellungen“ –
 /// Sender aktivieren bzw. Zieladresse ändern.
 private struct SenderControlSection: View {
     @Environment(AppModel.self) private var model
@@ -281,8 +289,8 @@ private struct SenderControlSection: View {
                     }
                     .controlSize(.small)
                 } else {
-                    Text("Freischalten unter Erweitert › NMOS & Adressen.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    OpenSettingsButton(title: "Steuerung freischalten …", tab: .nmos)
+                        .controlSize(.small)
                 }
                 if let m = message { Text(tr(m)).font(.caption).foregroundStyle(.secondary) }
             }

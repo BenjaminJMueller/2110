@@ -2,16 +2,23 @@ import AppKit
 import ST2110Kit
 import SwiftUI
 
-/// „Erweitert“: alle technischen Parameter gebündelt.
+enum SettingsTab: String {
+    case general, network, sync, audio, nmos, about
+    static let key = "settings.tab"
+}
+
+/// Einstellungen: alle technischen Parameter gebündelt. Öffnet mit dem zuletzt benutzten Bereich.
 struct AdvancedSettingsView: View {
+    @AppStorage(SettingsTab.key) private var tab = SettingsTab.general
+
     var body: some View {
-        TabView {
-            GeneralTab().tabItem { Label("Allgemein", systemImage: "gearshape") }
-            NetworkTab().tabItem { Label("Netzwerk", systemImage: "network") }
-            SyncTab().tabItem { Label("Synchronisation", systemImage: "clock.arrow.2.circlepath") }
-            AudioTab().tabItem { Label("Audio", systemImage: "speaker.wave.2") }
-            NMOSTab().tabItem { Label("NMOS & Adressen", systemImage: "point.3.connected.trianglepath.dotted") }
-            AboutTab().tabItem { Label("Info", systemImage: "info.circle") }
+        TabView(selection: $tab) {
+            GeneralTab().tabItem { Label("Allgemein", systemImage: "gearshape") }.tag(SettingsTab.general)
+            NetworkTab().tabItem { Label("Netzwerk", systemImage: "network") }.tag(SettingsTab.network)
+            SyncTab().tabItem { Label("Synchronisation", systemImage: "clock.arrow.2.circlepath") }.tag(SettingsTab.sync)
+            AudioTab().tabItem { Label("Audio", systemImage: "speaker.wave.2") }.tag(SettingsTab.audio)
+            NMOSTab().tabItem { Label("NMOS & Adressen", systemImage: "point.3.connected.trianglepath.dotted") }.tag(SettingsTab.nmos)
+            AboutTab().tabItem { Label("Info", systemImage: "info.circle") }.tag(SettingsTab.about)
         }
         .frame(width: 600, height: 480)
         .buttonBorderShape(.capsule)
@@ -21,9 +28,11 @@ struct AdvancedSettingsView: View {
 
 private struct GeneralTab: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var model = model
+        @Bindable var updates = model.updates
         Form {
             Picker(selection: $model.settings.appearance) {
                 Text("Wie System").tag(0)
@@ -33,7 +42,16 @@ private struct GeneralTab: View {
                 InfoLabel("Darstellung", info: "Das Videobild selbst bleibt in jeder Darstellung unverändert.")
             }
             .pickerStyle(.segmented)
-            Button("So funktioniert ST 2110") { model.explainerPage = 1; model.showOnboarding = true }
+            if model.updates.available {
+                Toggle("Updates automatisch suchen", isOn: $updates.automaticChecks)
+                Button("Nach Updates suchen …") { model.updates.checkNow() }
+            }
+            Button("Einführung erneut anzeigen") {
+                // Die Einführung liegt am Hauptfenster; es muss dafür nach vorn
+                model.explainerPage = 0
+                model.showOnboarding = true
+                openWindow(id: "main")
+            }
         }
         .formStyle(.grouped)
     }
@@ -207,13 +225,8 @@ private struct AboutTab: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        @Bindable var updates = model.updates
         Form {
             LabeledContent("App-Version", value: model.appVersion)
-            if model.updates.available {
-                Toggle("Updates automatisch suchen", isOn: $updates.automaticChecks)
-                Button("Nach Updates suchen …") { model.updates.checkNow() }
-            }
             LabeledContent("GStreamer", value: GStreamerEnvironment.version + (GStreamerEnvironment.bundled ? " (in der App enthalten)" : " (Entwicklungsumgebung)"))
             if !GStreamerEnvironment.missingPlugins.isEmpty {
                 LabeledContent("Fehlende Komponenten", value: GStreamerEnvironment.missingPlugins)
@@ -236,10 +249,7 @@ private struct AboutTab: View {
                     if let dir, FileManager.default.fileExists(atPath: dir.path) { NSWorkspace.shared.open(dir) }
                 }
             }
-            HStack {
-                Button("Über 2110 Studio") { openWindow(id: "about") }
-                Button("Einführung erneut anzeigen") { model.showOnboarding = true }
-            }
+            Button("Über 2110 Studio") { openWindow(id: "about") }
         }
         .formStyle(.grouped)
     }

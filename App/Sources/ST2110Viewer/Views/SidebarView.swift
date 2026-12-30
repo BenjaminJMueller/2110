@@ -3,6 +3,7 @@ import ST2110Kit
 
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         @Bindable var model = model
@@ -30,14 +31,14 @@ struct SidebarView: View {
                         .foregroundStyle(.secondary)
                         .help("SDP-Dateien ins Fenster ziehen oder mit ＋ hinzufügen")
                 } else {
-                    ForEach(model.saved.sorted(by: { ($0.lastUsed ?? $0.createdAt) > ($1.lastUsed ?? $1.createdAt) })) { s in
-                        SavedRow(source: s) { model.delete(s.id) }
+                    ForEach(model.saved) { s in
+                        SavedRow(source: s) { model.delete(s.id, undo: undoManager) }
                             .tag(SidebarItem.saved(s.id))
                             .contextMenu {
                                 Button("Bearbeiten …") { model.edit(s.id) }
                                 Button("Duplizieren") { model.duplicate(s.id) }
                                 Divider()
-                                Button("Löschen", role: .destructive) { model.delete(s.id) }
+                                Button("Entfernen", role: .destructive) { model.delete(s.id, undo: undoManager) }
                             }
                     }
                 }
@@ -58,6 +59,9 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .onDeleteCommand {
+            if case .saved(let id) = model.selection { model.delete(id, undo: undoManager) }
+        }
         .toolbar {
             ToolbarItem {
                 Menu {
@@ -78,29 +82,51 @@ struct SidebarView: View {
 
 private struct DiscoveryEmptyRow: View {
     @Environment(AppModel.self) private var model
+    /// Nach einigen Sekunden ohne Fund steht hier ein Ergebnis statt einer endlosen Suchanzeige.
+    @State private var searching = true
 
     var body: some View {
         let state = model.discovery.browserState
-        let problem = state != "aktiv" && !state.hasPrefix("aus")
+        let off = state.hasPrefix("aus")
+        let problem = state != "aktiv" && !off
+        let nothing = model.discovery.endpoints.isEmpty
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 if problem {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                } else {
+                } else if nothing && searching && !off {
                     ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "antenna.radiowaves.left.and.right.slash").foregroundStyle(.secondary)
                 }
-                Text(tr(model.discovery.endpoints.isEmpty ? "Suche nach Geräten …" : "Geräte gefunden, aber keine Sender"))
+                Text(tr(!nothing ? "Geräte gefunden, aber keine Sender"
+                        : off ? "Suche ausgeschaltet" : searching ? "Suche nach Geräten …" : "Keine Geräte gefunden"))
                     .foregroundStyle(.secondary)
+                if nothing && !searching && !off && !problem {
+                    InfoButton(text: "Die App sucht weiter. Prüfen: Kabel und Switch, Mac und Gerät im selben Netz, Erlaubnis für das lokale Netzwerk in den Systemeinstellungen.")
+                }
             }
-            if problem || state.hasPrefix("aus") {
+            if problem {
                 Text(tr(state)).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                Button("Datenschutz-Einstellungen öffnen") { SystemSettings.openLocalNetwork() }
+                    .buttonStyle(.link)
+                    .font(.callout)
+            }
+            if off {
+                OpenSettingsButton(title: "Suche einschalten …", tab: .nmos)
+                    .buttonStyle(.link)
+                    .font(.callout)
             }
             Button("Per Adresse hinzufügen …") { model.showAddNode = true }
                 .buttonStyle(.link)
                 .font(.callout)
         }
         .padding(.vertical, 4)
+        .task {
+            try? await Task.sleep(nanoseconds: 12_000_000_000)
+            if !Task.isCancelled { searching = false }
+        }
     }
 }
 
@@ -185,7 +211,7 @@ private struct SavedRow: View {
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
-            .opacity(hovering ? 1 : 0.35)
+            .opacity(hovering ? 1 : 0)
             .help("Aus der Liste entfernen")
             .accessibilityLabel("Entfernen")
         }

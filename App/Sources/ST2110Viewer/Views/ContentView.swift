@@ -58,9 +58,9 @@ struct ContentView: View {
                     .help("Läuft noch im Hintergrund: Empfang beenden")
                 }
                 SettingsLink {
-                    Label("Erweitert", systemImage: "slider.horizontal.3")
+                    Label("Einstellungen", systemImage: "gearshape")
                 }
-                .help("Erweiterte Einstellungen: Netzwerk, Synchronisation, NMOS, Adressbereiche (⌘,)")
+                .help("Einstellungen: Netzwerk, Synchronisation, Audio, NMOS (⌘,)")
                 if model.mode == .receive {
                     ExternalOutputMenu()
                     Button {
@@ -73,7 +73,7 @@ struct ContentView: View {
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
-            model.importFiles(urls)
+            model.openFiles(urls)
             return true
         }
         .fileImporter(isPresented: $model.showImporter,
@@ -100,7 +100,8 @@ struct ContentView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { _ in
             model.isFullScreen = true
-            columns = .detailOnly
+            // Nur das Bild braucht die ganze Fläche; Senden und Analysieren behalten ihre Seitenleiste
+            if model.mode == .receive { columns = .detailOnly }
             model.inspectorShown = false
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in
@@ -116,6 +117,7 @@ struct ContentView: View {
         .onChange(of: model.settings.audioDeviceUID) { _, _ in model.deviceNotice = nil; model.checkDevices() }
         .onChange(of: model.settings.interfaceName) { _, _ in model.deviceNotice = nil; model.checkDevices() }
         .buttonBorderShape(.capsule)
+        .modifier(FullScreenToolbar(hide: model.mode == .receive))
         .task {
             if let dir = SnapshotRunner.outputDir { await SnapshotRunner.run(model: model, dir: dir) }
         }
@@ -130,30 +132,59 @@ struct ContentView: View {
     }
 }
 
-/// Seitenleiste im Modus „Senden“: Ziele im Netz
+/// Im Vollbild verschwindet die Symbolleiste über dem Bild und erscheint am oberen Rand
+/// wieder (ab macOS 15).
+private struct FullScreenToolbar: ViewModifier {
+    let hide: Bool
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.windowToolbarFullScreenVisibility(hide ? .onHover : .visible)
+        } else {
+            content
+        }
+    }
+}
+
+/// Seitenleiste im Modus „Senden“: Quellen, wie beim Empfangen
 struct SendSidebar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        List {
-            Section("Empfänger im Netz") {
-                if model.discovery.destinations.isEmpty {
-                    Label("Keine gefunden", systemImage: "antenna.radiowaves.left.and.right.slash")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(model.discovery.destinations) { d in
-                    Label {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(tr(d.title))
-                            Text(tr(d.deviceLabel)).font(.caption).foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: "rectangle.connected.to.line.below").foregroundStyle(Color.accentColor)
+        let s = model.sender
+        List(selection: Binding<String?>(get: { model.sendSourceTag }, set: { if let t = $0 { model.chooseSendSource(t) } })) {
+            Section("Quelle") {
+                row("Testbild", "Farbbalken, 1 kHz", "chart.bar.fill").tag("bars")
+                row("Lippensynchron-Test", "Blitz und Piep", "bolt.fill").tag("sync")
+                row("Videodatei", fileName ?? "Datei wählen …", "film.fill").tag("file")
+                    .contextMenu { Button("Andere Datei wählen …") { model.showMediaImporter = true } }
+            }
+            if !CaptureFeeder.cameras.isEmpty {
+                Section("Kameras") {
+                    ForEach(CaptureFeeder.cameras, id: \.uniqueID) { c in
+                        row(c.localizedName, "Kamera und Mikrofon", "video.fill").tag("cam:" + c.uniqueID)
                     }
                 }
             }
         }
         .listStyle(.sidebar)
+        .disabled(s.isSending || s.isStarting)
+        .help(s.isSending ? tr("Während des Sendens nicht änderbar") : "")
+    }
+
+    private var fileName: String? {
+        if case .file(let u) = model.sender.source { return u.lastPathComponent }
+        return nil
+    }
+
+    private func row(_ title: String, _ subtitle: String, _ icon: String) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(tr(title)).lineLimit(1)
+                Text(tr(subtitle)).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+        } icon: {
+            Image(systemName: icon)
+        }
     }
 }
 
@@ -178,7 +209,14 @@ struct AnalysisSidebar: View {
                                 StreamRow(stream: st, missing: a.isLive(e) && a.liveMissing.contains(st.key))
                                     .tag("s|\(e.id.uuidString)|\(st.key)")
                             }
-                            Label("PTP und IGMP", systemImage: "clock.arrow.2.circlepath")
+                            HStack(spacing: 8) {
+                                Image(systemName: "clock.arrow.2.circlepath").foregroundStyle(.secondary).frame(width: 18)
+                                Text("PTP und IGMP")
+                                Spacer(minLength: 4)
+                                StatusIcon(kind: StatusKind(level: networkLevel(r)))
+                                    .accessibilityLabel(tr(networkLevel(r) >= 2 ? "Fehler" : networkLevel(r) == 1 ? "Hinweise" : "In Ordnung"))
+                            }
+                            .accessibilityElement(children: .combine)
                                 .tag("s|\(e.id.uuidString)|\(AnalysisModel.network)")
                         }
                     } label: {
@@ -193,6 +231,11 @@ struct AnalysisSidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .onDeleteCommand {
+            guard let e = a.selected else { return }
+            if a.isLive(e) { a.stopLive() }
+            a.remove(e.id)
+        }
     }
 
     private var selectionTag: String? {
@@ -252,13 +295,16 @@ private struct StreamRow: View {
                 Text(tr(stream.destination)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
-            Circle()
-                .fill(missing ? Color.secondary.opacity(0.4) : stream.worstLevel >= 2 ? Color.red : stream.worstLevel == 1 ? Color.orange : Color.green)
-                .frame(width: 7, height: 7)
-                .help(tr(missing ? "Im letzten Abschnitt nicht empfangen" : stream.worstLevel >= 2 ? "Fehler" : stream.worstLevel == 1 ? "Hinweise" : "In Ordnung"))
+            StatusIcon(kind: StatusKind(level: stream.worstLevel, missing: missing))
+                .help(tr(statusText))
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(tr("\(stream.kindTitle), \(stream.summary), \(stream.destination)"))
+        .accessibilityValue(tr(statusText))
+    }
+
+    private var statusText: String {
+        missing ? "Im letzten Abschnitt nicht empfangen" : stream.worstLevel >= 2 ? "Fehler" : stream.worstLevel == 1 ? "Hinweise" : "In Ordnung"
     }
 }
 
