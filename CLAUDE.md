@@ -4,6 +4,9 @@ Native macOS-App, die ST 2110 empfängt, sendet und analysiert. Entstanden für 
 Hochschule Ansbach (Prof. Dr. Benjamin Müller). MIT-Lizenz, öffentlich auf GitHub
 (BenjaminJMueller/2110), Webseite über GitHub Pages aus `site/`.
 
+Stand, Vorgeschichte und Arbeitsweise mit dem Nutzer: `.claude/UEBERGABE.md` (bei Übernahme
+in einer neuen Sitzung zuerst lesen und bei größeren Änderungen aktuell halten).
+
 ## Sprache und Ton
 
 - Mit dem Nutzer auf Deutsch sprechen.
