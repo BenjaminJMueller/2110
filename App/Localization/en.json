@@ -169,6 +169,7 @@
  "Bilder empf. / gezeigt / verworfen": "Frames received / shown / dropped",
  "Bilder gezeigt": "Frames shown",
  "Bilder verworfen": "Frames dropped",
+ "Bilder/s": "fps",
  "Bildgröße": "Frame size",
  "Bildgröße fehlt in der SDP (width/height in „a=fmtp“).": "Frame size missing in the SDP (width/height in “a=fmtp”).",
  "Bildrate": "Frame rate",

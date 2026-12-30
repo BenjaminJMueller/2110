@@ -63,7 +63,7 @@ struct DiagnosticsView: View {
                 if p.isActive && !p.isDemo {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                         LiveChartTile(title: "Datenrate", unit: "Mbit/s", series: p.live.rate)
-                        LiveChartTile(title: "Bildrate", unit: "B/s", series: p.live.fps, format: "%.2f")
+                        LiveChartTile(title: "Bildrate", unit: "Bilder/s", series: p.live.fps, format: "%.2f")
                         LiveChartTile(title: "Verlust Video", unit: "%", series: p.live.loss, format: "%.2f", warnAbove: 0.01,
                                       info: "Anteil der Videopakete, die in der letzten Sekunde gefehlt haben.")
                         LiveChartTile(title: "Laufzeit", unit: "ms", series: p.live.transit, format: "%.1f",
