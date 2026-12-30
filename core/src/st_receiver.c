@@ -14,6 +14,7 @@
  * Senders bezogen und mit derselben festen Latenz ausgegeben.
  */
 #include "st2110core.h"
+#include "st2110anc.h"
 #include "st_internal.h"
 
 #include <arpa/inet.h>
@@ -24,10 +25,12 @@
 #include <gst/net/gstptpclock.h>
 #include <gst/video/video.h>
 #include <math.h>
+#include <poll.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/socket.h>
 
 #define NS_PER_MS 1000000LL
 
@@ -89,6 +92,21 @@ struct st_receiver {
     int pixfmt;               /* ST_PIXFMT_* */
     int pgroup;               /* Byte je pgroup */
 
+    /* Zeilensprung: Halbbilder werden vor dem Depayloader zu einem Vollbild verwoben */
+    int weave;                /* aktiv (laut SDP oder am F-Bit erkannt) */
+    int weave_reported;
+    uint32_t weave_ts;        /* Zeitstempel des ersten Halbbilds */
+    int weave_have;
+
+    /* Zusatzdaten (ST 2110-40) */
+    int dfd;
+    GThread *anc_thread;
+    gint anc_stop;
+    st_anc_decoder *anc;
+    stream_stats ds;
+    struct { int64_t due_us; st_anc_info info; } *anc_ring;   /* bis zur Ausgabezeit zurückgehalten */
+    int anc_w, anc_n;
+
     /* Audio */
     int a_channels;
     int a_bytes_per_sample;
@@ -102,6 +120,7 @@ struct st_receiver {
 
     /* Demo */
     uint64_t demo_frame;
+    uint64_t demo_tc0;        /* Tagessekunde beim Start + 1 */
 
     /* PTP-Diagnose */
     int ptp_enabled, ptp_synced, ptp_domain, ptp_domains_seen;
@@ -367,33 +386,6 @@ static void ptp_release(st_receiver *r)
 /* ------------------------------------------------------------------ */
 /* Mitschnitt (pcapng)                                                */
 
-static void w32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }   /* Host-Bytefolge (pcapng erlaubt beide) */
-static void w16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
-
-static void rec_write_header(FILE *f)
-{
-    static const char comment[] = "2110 Studio Software-Mitschnitt: Zeitstempel bei Ankunft im Programm (nicht am Netzwerkanschluss); "
-                                  "Ethernet-/IP-Köpfe rekonstruiert. Für ST-2110-21-Bewertungen Hardware-Mitschnitt verwenden.";
-    uint8_t b[512];
-    size_t clen = sizeof comment - 1, cpad = (clen + 3) & ~(size_t)3;
-    uint32_t shb_len = (uint32_t)(28 + 4 + cpad + 4);
-    w32(b, 0x0A0D0D0A); w32(b + 4, shb_len); w32(b + 8, 0x1A2B3C4D);
-    w16(b + 12, 1); w16(b + 14, 0);
-    uint64_t sl = (uint64_t)-1; memcpy(b + 16, &sl, 8);
-    w16(b + 24, 1); w16(b + 26, (uint16_t)clen);
-    memset(b + 28, 0, cpad); memcpy(b + 28, comment, clen);
-    size_t o = 28 + cpad;
-    w32(b + o, 0); o += 4;           /* opt_endofopt */
-    w32(b + o, shb_len); o += 4;
-    fwrite(b, 1, o, f);
-    /* IDB: Ethernet, Nanosekunden */
-    uint8_t i[32];
-    w32(i, 1); w32(i + 4, 32); w16(i + 8, 1); w16(i + 10, 0); w32(i + 12, 65535);
-    w16(i + 16, 9); w16(i + 18, 1); i[20] = 9; i[21] = i[22] = i[23] = 0;
-    w32(i + 24, 0); w32(i + 28, 32);
-    fwrite(i, 1, 32, f);
-}
-
 /* Aufruf mit gehaltenem Lock */
 static void rec_packet(st_receiver *r, const st_sdp_media *m, const uint8_t *rtp, size_t n, uint64_t ts_ns)
 {
@@ -404,44 +396,7 @@ static void rec_packet(st_receiver *r, const st_sdp_media *m, const uint8_t *rtp
         r->rec = NULL;
         return;
     }
-    uint8_t h[28 + 42];
-    size_t caplen = 42 + n;
-    uint32_t blen = (uint32_t)(28 + ((caplen + 3) & ~(size_t)3) + 4);
-    w32(h, 6); w32(h + 4, blen); w32(h + 8, 0);
-    w32(h + 12, (uint32_t)(ts_ns >> 32)); w32(h + 16, (uint32_t)ts_ns);
-    w32(h + 20, (uint32_t)caplen); w32(h + 24, (uint32_t)caplen);
-    uint8_t *e = h + 28;
-    struct in_addr dst = { 0 }, src = { 0 };
-    inet_pton(AF_INET, m->dest_addr, &dst);
-    if (m->source_addr[0]) inet_pton(AF_INET, m->source_addr, &src);
-    else if (m->origin_addr[0]) inet_pton(AF_INET, m->origin_addr, &src);
-    uint32_t d = ntohl(dst.s_addr);
-    uint8_t mac[6] = { 0x01, 0x00, 0x5e, (uint8_t)((d >> 16) & 0x7f), (uint8_t)(d >> 8), (uint8_t)d };
-    if (!IN_MULTICAST(d)) memset(mac, 0, 6);
-    memcpy(e, mac, 6);
-    uint8_t smac[6] = { 0x02, 0x45, 0x53, 0x53, 0x4e, 0x5a };
-    memcpy(e + 6, smac, 6);
-    e[12] = 0x08; e[13] = 0x00;
-    uint8_t *ip = e + 14;
-    uint16_t tot = (uint16_t)(20 + 8 + n);
-    ip[0] = 0x45; ip[1] = 0; ip[2] = (uint8_t)(tot >> 8); ip[3] = (uint8_t)tot;
-    ip[4] = ip[5] = 0; ip[6] = 0x40; ip[7] = 0; ip[8] = 64; ip[9] = 17; ip[10] = ip[11] = 0;
-    memcpy(ip + 12, &src.s_addr, 4); memcpy(ip + 16, &dst.s_addr, 4);
-    uint32_t sum = 0;
-    for (int k = 0; k < 20; k += 2) sum += (uint32_t)(ip[k] << 8 | ip[k + 1]);
-    while (sum >> 16) sum = (sum & 0xffff) + (sum >> 16);
-    ip[10] = (uint8_t)(~sum >> 8); ip[11] = (uint8_t)~sum;
-    uint8_t *udp = ip + 20;
-    uint16_t ul = (uint16_t)(8 + n), port = (uint16_t)m->port;
-    udp[0] = (uint8_t)(port >> 8); udp[1] = (uint8_t)port; udp[2] = (uint8_t)(port >> 8); udp[3] = (uint8_t)port;
-    udp[4] = (uint8_t)(ul >> 8); udp[5] = (uint8_t)ul; udp[6] = udp[7] = 0;
-    fwrite(h, 1, sizeof h, r->rec);
-    fwrite(rtp, 1, n, r->rec);
-    static const uint8_t zero[4] = { 0 };
-    fwrite(zero, 1, ((caplen + 3) & ~(size_t)3) - caplen, r->rec);
-    uint8_t tail[4];
-    w32(tail, blen);
-    fwrite(tail, 1, 4, r->rec);
+    size_t blen = st_pcapng_packet(r->rec, m, rtp, n, ts_ns);
     r->rec_packets++;
     r->rec_bytes += blen;
 }
@@ -462,7 +417,7 @@ int st_receiver_start_recording(st_receiver *r, const char *path, int max_second
     if (!f) { snprintf(err, len, "Datei kann nicht geschrieben werden: %s", path); return -1; }
     char *buf = malloc(8 * 1024 * 1024);
     if (buf) setvbuf(f, buf, _IOFBF, 8 * 1024 * 1024);
-    rec_write_header(f);
+    st_pcapng_header(f);
     g_mutex_lock(&r->lock);
     if (r->rec) fclose(r->rec);
     free(r->rec_buf);
@@ -620,6 +575,37 @@ static int map_timestamp(st_receiver *r, stream_stats *s, uint32_t ts, uint32_t 
     return 1;
 }
 
+/* Halbbilder verweben: Zeile n des Halbbilds F wird Zeile 2n+F des Vollbilds, beide
+ * tragen den Zeitstempel des ersten Halbbilds, nur das zweite den Marker. Damit
+ * setzt rtpvrawdepay, das keinen Zeilensprung kennt, ein vollständiges Bild zusammen.
+ * Aufruf mit gehaltenem Lock; Rückgabe: Zeitstempel des Vollbilds. */
+static uint32_t weave_timestamp(st_receiver *r, uint32_t ts, int field)
+{
+    const st_sdp_media *v = &r->cfg.video;
+    uint32_t frame = v->fps_num > 0 && v->fps_den > 0 ? (uint32_t)(90000LL * v->fps_den / v->fps_num) : 3600;
+    if (!field) {
+        r->weave_ts = ts;
+        r->weave_have = 1;
+    } else if (!r->weave_have || ts - r->weave_ts > frame * 3 / 4) {
+        r->weave_ts = ts - (v->segmented ? 0 : frame / 2);   /* erstes Halbbild fehlt ganz */
+        r->weave_have = 1;
+    }
+    return r->weave_ts;
+}
+
+static void weave_packet(uint8_t *d, size_t n, size_t payload_off, uint32_t ts, int field)
+{
+    d[4] = (uint8_t)(ts >> 24); d[5] = (uint8_t)(ts >> 16); d[6] = (uint8_t)(ts >> 8); d[7] = (uint8_t)ts;
+    if (!field) d[1] &= 0x7f;
+    uint8_t *p = d + payload_off + 2, *end = d + n;
+    for (int guard = 0; guard < 16 && p + 6 <= end; guard++, p += 6) {
+        int line = ((p[2] & 0x7f) << 8 | p[3]) * 2 + field;
+        p[2] = (uint8_t)(line >> 8 & 0x7f);
+        p[3] = (uint8_t)line;
+        if (!(p[4] & 0x80)) break;
+    }
+}
+
 static GstPadProbeReturn video_probe(GstPad *pad, GstPadProbeInfo *info, gpointer user)
 {
     (void)pad;
@@ -632,7 +618,9 @@ static GstPadProbeReturn video_probe(GstPad *pad, GstPadProbeInfo *info, gpointe
     int valid = parse_rtp(map.data, map.size, &h);
     stream_stats *s = &r->vs;
     int restart = 0, resynced = 0, drop = 0;
-    int mismatch = 0, interlace_new = 0;
+    int mismatch = 0, interlace_new = 0, weave = 0, field = 0;
+    uint32_t ts = 0;
+    size_t payload_off = 0;
     int seen_w = 0, seen_h = 0;
     GstClockTime pts = GST_CLOCK_TIME_NONE;
 
@@ -648,10 +636,29 @@ static GstPadProbeReturn video_probe(GstPad *pad, GstPadProbeInfo *info, gpointe
         drop = 1;
     } else {
         restart = track_seq(s, &h);
-        int new_frame = !s->have_ts || h.ts != s->last_ts;
+        payload_off = (size_t)(h.payload - map.data);
+        if (h.payload_len >= 8) {
+            field = h.payload[4] >> 7;
+            int line = (h.payload[4] & 0x7f) << 8 | h.payload[5];
+            if (field && !r->weave) {
+                r->weave = 1;                      /* Signal geht vor SDP */
+                r->weave_have = 0;
+                interlace_new = !r->weave_reported;
+                r->weave_reported = 1;
+            } else if (r->weave && !field && line >= (r->cfg.video.height + 1) / 2) {
+                r->weave = 0;                      /* Zeilen eines Vollbilds */
+                interlace_new = !r->weave_reported ? 2 : 0;
+                r->weave_reported = 1;
+            }
+        }
+        if (restart) r->weave_have = 0;
+        weave = r->weave && h.payload_len >= 8;
+        ts = weave ? weave_timestamp(r, h.ts, field) : h.ts;
+        if (weave && !field) h.marker = 0;
+        int new_frame = !s->have_ts || ts != s->last_ts;
         if (new_frame) {
             if (s->have_ts) {
-                uint32_t d = h.ts - s->last_ts;
+                uint32_t d = ts - s->last_ts;
                 if (d > 0 && d < 90000) {
                     double f = 90000.0 / d;
                     s->fps = s->fps <= 0 ? f : s->fps * 0.9 + f * 0.1;
@@ -663,9 +670,8 @@ static GstPadProbeReturn video_probe(GstPad *pad, GstPadProbeInfo *info, gpointe
                 if (s->cur_max_line > 0 && complete) {
                     s->seen_w = s->cur_max_pix;
                     s->seen_h = s->cur_max_line;
-                    if (s->cur_interlace && !s->seen_interlace) interlace_new = 1;
                     s->seen_interlace = s->cur_interlace;
-                    int lines = s->cur_interlace ? s->seen_h * 2 : s->seen_h;
+                    int lines = s->seen_h;
                     if ((s->seen_w != r->cfg.video.width && s->seen_w > 0) ||
                         (lines != r->cfg.video.height && lines > 0)) {
                         s->mismatch_count++;
@@ -686,9 +692,9 @@ static GstPadProbeReturn video_probe(GstPad *pad, GstPadProbeInfo *info, gpointe
             s->cur_marker = 0;
             s->cur_lost_start = s->lost;
             s->have_ts = 1;
-            s->last_ts = h.ts;
-            if (map_timestamp(r, s, h.ts, 90000, &pts, &resynced)) {
-                s->map_ts = h.ts;
+            s->last_ts = ts;
+            if (map_timestamp(r, s, ts, 90000, &pts, &resynced)) {
+                s->map_ts = ts;
                 s->map_pts = pts;
                 s->have_map = 1;
             } else {
@@ -704,11 +710,11 @@ static GstPadProbeReturn video_probe(GstPad *pad, GstPadProbeInfo *info, gpointe
             const uint8_t *end = h.payload + h.payload_len;
             for (int guard = 0; guard < 16 && p + 6 <= end; guard++) {
                 int length = p[0] << 8 | p[1];
-                int field = p[2] >> 7;
                 int line = (p[2] & 0x7f) << 8 | p[3];
+                if (weave) line = line * 2 + (p[2] >> 7);
                 int cont = p[4] >> 7;
                 int offset = (p[4] & 0x7f) << 8 | p[5];
-                if (field) s->cur_interlace = 1;
+                if (p[2] >> 7) s->cur_interlace = 1;
                 if (line + 1 > s->cur_max_line) s->cur_max_line = line + 1;
                 int pix = offset + (r->pgroup > 0 ? length / r->pgroup * 2 : 0);
                 if (pix > s->cur_max_pix) s->cur_max_pix = pix;
@@ -723,11 +729,22 @@ static GstPadProbeReturn video_probe(GstPad *pad, GstPadProbeInfo *info, gpointe
 
     if (restart) emit(r, ST_EVENT_SENDER_RESTART, 0, "Video: Der Sender wurde vermutlich neu gestartet (neue SSRC oder Sequenzsprung).");
     if (resynced) emit(r, ST_EVENT_WARNING, 1, "Zeitbezug neu ausgerichtet (Sprung in den Zeitstempeln).");
-    if (interlace_new) emit(r, ST_EVENT_FORMAT_MISMATCH, 2, "Der Sender überträgt Halbbilder (Zeilensprung). Dieses Format wird nicht unterstützt. Abhilfe: am SDI-Quellgerät ein progressives Format (z. B. 1080p25/1080p50) einstellen.");
+    if (interlace_new)
+        emit(r, ST_EVENT_FORMAT_MISMATCH, 2, "%s", interlace_new == 1
+             ? "Der Sender überträgt Halbbilder (Zeilensprung), die SDP beschreibt Vollbilder. Die Darstellung folgt dem Signal. Bitte die SDP neu laden."
+             : "Der Sender überträgt Vollbilder, die SDP beschreibt Halbbilder (Zeilensprung). Die Darstellung folgt dem Signal. Bitte die SDP neu laden.");
     if (mismatch) emit(r, ST_EVENT_FORMAT_MISMATCH, 1,
                        "Empfangenes Bild %d×%d passt nicht zur SDP (%d×%d). Vermutlich hat der Sender das Format geändert. Bitte die SDP neu laden.",
                        seen_w, seen_h, r->cfg.video.width, r->cfg.video.height);
     if (drop) return GST_PAD_PROBE_DROP;
+    if (weave) {
+        buf = gst_buffer_make_writable(buf);
+        GST_PAD_PROBE_INFO_DATA(info) = buf;
+        if (gst_buffer_map(buf, &map, GST_MAP_READWRITE)) {
+            weave_packet(map.data, map.size, payload_off, ts, field);
+            gst_buffer_unmap(buf, &map);
+        }
+    }
     if (r->active != ST_SYNC_PREVIEW && pts != GST_CLOCK_TIME_NONE) {
         buf = gst_buffer_make_writable(buf);
         GST_BUFFER_PTS(buf) = pts;
@@ -803,6 +820,65 @@ static GstPadProbeReturn audio_probe(GstPad *pad, GstPadProbeInfo *info, gpointe
     return GST_PAD_PROBE_OK;
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Zusatzdaten (ST 2110-40)                                           */
+
+#define ANC_RING 64
+
+/* Merkt sich den Stand nach jedem (Halb-)Bild. Er gilt erst, wenn das zugehörige
+ * Bild ausgegeben wird, also nach Ablauf des Wiedergabepuffers. Lock nötig. */
+static void anc_push(st_receiver *r, int64_t due_us)
+{
+    r->anc_ring[r->anc_w].due_us = due_us;
+    st_anc_get(r->anc, &r->anc_ring[r->anc_w].info);
+    r->anc_w = (r->anc_w + 1) % ANC_RING;
+    if (r->anc_n < ANC_RING) r->anc_n++;
+}
+
+static gpointer anc_thread(gpointer user)
+{
+    st_receiver *r = user;
+    uint8_t buf[9216];
+    while (!g_atomic_int_get(&r->anc_stop)) {
+        struct pollfd pf = { .fd = r->dfd, .events = POLLIN };
+        if (poll(&pf, 1, 100) <= 0) continue;
+        ssize_t n = recv(r->dfd, buf, sizeof buf, MSG_DONTWAIT);
+        if (n <= 0) continue;
+        rtp_hdr h;
+        int valid = parse_rtp(buf, (size_t)n, &h);
+        g_mutex_lock(&r->lock);
+        stream_stats *s = &r->ds;
+        s->packets++;
+        s->bytes += (uint64_t)n;
+        s->last_packet_us = g_get_monotonic_time();
+        if (r->rec) rec_packet(r, &r->cfg.data, buf, (size_t)n, rec_time(r));
+        if (valid && (r->cfg.data.payload_type < 0 || h.pt == r->cfg.data.payload_type)) {
+            track_seq(s, &h);
+            st_anc_decode(r->anc, h.payload, h.payload_len, h.marker);
+            if (h.marker) anc_push(r, s->last_packet_us + (r->active == ST_SYNC_PREVIEW ? 0 : r->lat_ns / 1000));
+        } else {
+            s->wrong_pt++;
+        }
+        g_mutex_unlock(&r->lock);
+    }
+    return NULL;
+}
+
+int st_receiver_get_anc(st_receiver *r, st_anc_info *out)
+{
+    memset(out, 0, sizeof *out);
+    if (!r->anc_ring) return 0;
+    int64_t now = g_get_monotonic_time();
+    int found = 0;
+    g_mutex_lock(&r->lock);
+    for (int k = 1; k <= r->anc_n && !found; k++) {
+        int i = (r->anc_w - k + ANC_RING) % ANC_RING;
+        if (r->anc_ring[i].due_us <= now) { *out = r->anc_ring[i].info; found = 1; }
+    }
+    g_mutex_unlock(&r->lock);
+    return found;
+}
 
 /* Paart Blitz- und Ton-Ereignisse (innerhalb ±500 ms) und misst den Abstand.
  * Aufruf mit gehaltenem Lock. */
@@ -1004,6 +1080,32 @@ static void uyvp_fill(uint8_t *data, int stride, int x0, int y0, int w, int h,
     }
 }
 
+/* Zusatzdaten der Demo laufen als echte RFC-8331-Nutzlast durch denselben Dekoder. */
+static void demo_anc(st_receiver *r, uint64_t frame, int fps)
+{
+    if (!r->anc || !r->anc_ring) return;
+    if (frame == 0 || !r->demo_tc0) {
+        GDateTime *d = g_date_time_new_now_local();
+        r->demo_tc0 = 1 + (uint64_t)(g_date_time_get_hour(d) * 3600 + g_date_time_get_minute(d) * 60 + g_date_time_get_second(d));
+        g_date_time_unref(d);
+    }
+    uint64_t sec = (r->demo_tc0 - 1 + frame / (uint64_t)fps) % 86400;
+    st_anc_packet p[3];
+    st_anc_make_timecode(&p[0], (int)(sec / 3600), (int)(sec / 60 % 60), (int)(sec % 60), (int)(frame % (uint64_t)fps) % 40, 0, 0);
+    st_anc_make_afd(&p[1], 10, 1);
+    uint8_t c1, c2;
+    st_cc608_popon(r->cfg.demo_caption, (int)(frame % (uint64_t)(fps * 8)), &c1, &c2);
+    st_anc_make_cdp(&p[2], (uint16_t)frame, c1, c2);
+    uint8_t pl[1024];
+    size_t n = st_anc_write(pl, sizeof pl, 0, 0, p, r->cfg.demo_caption[0] ? 3 : 2);
+    g_mutex_lock(&r->lock);
+    r->ds.packets++;
+    r->ds.last_packet_us = g_get_monotonic_time();
+    st_anc_decode(r->anc, pl, n, 1);
+    anc_push(r, r->ds.last_packet_us);
+    g_mutex_unlock(&r->lock);
+}
+
 static GstPadProbeReturn demo_video_probe(GstPad *pad, GstPadProbeInfo *info, gpointer user)
 {
     (void)pad;
@@ -1030,6 +1132,7 @@ static GstPadProbeReturn demo_video_probe(GstPad *pad, GstPadProbeInfo *info, gp
             uyvp_fill(map.data, stride, w / 2 - 200, h / 2 - 200, 400, 400, 940, 512, 512, w, h);
     }
     gst_buffer_unmap(buf, &map);
+    demo_anc(r, frame, fps);
     return GST_PAD_PROBE_OK;
 }
 
@@ -1060,6 +1163,11 @@ static GstFlowReturn on_new_sample(GstAppSink *sink, gpointer user)
             f.full_range = r->cfg.has_video && strcasecmp(r->cfg.video.range, "FULL") == 0;
             f.pts_ns = GST_BUFFER_PTS(buf);
             f.frame_number = ++r->frame_counter;
+            g_mutex_lock(&r->lock);
+            f.interlaced = r->weave && !r->cfg.video.segmented;
+            double fps = r->vs.fps > 0 ? r->vs.fps : r->cfg.video.fps_den > 0 ? (double)r->cfg.video.fps_num / r->cfg.video.fps_den : 25;
+            g_mutex_unlock(&r->lock);
+            f.duration_ns = r->cfg.demo ? 0 : fps > 0 ? (uint64_t)(1e9 / fps) : 0;
             r->cb.video_frame(r->cb.user, &f);
             gst_video_frame_unmap(&vf);
         }
@@ -1225,10 +1333,14 @@ st_receiver *st_receiver_new(const st_receiver_config *cfg, const st_callbacks *
         snprintf(err, err_len, "%s", msg);
         return NULL;
     }
+    if (!cfg->demo && cfg->has_data && st_check_media(&cfg->data, msg, sizeof msg) == ST_SUPPORT_NO) {
+        snprintf(err, err_len, "%s", msg);
+        return NULL;
+    }
     st_receiver *r = g_new0(st_receiver, 1);
     r->cfg = *cfg;
     if (cb) r->cb = *cb;
-    r->vfd = r->afd = -1;
+    r->vfd = r->afd = r->dfd = -1;
     g_mutex_init(&r->lock);
     st_offset_init(&r->tracker);
     r->mon_left = 0;
@@ -1327,6 +1439,16 @@ int st_receiver_start(st_receiver *r, char *err, size_t err_len)
     r->start_us = g_get_monotonic_time();
     memset(&r->vs, 0, sizeof r->vs);
     memset(&r->as, 0, sizeof r->as);
+    memset(&r->ds, 0, sizeof r->ds);
+    r->weave = r->cfg.has_video && (r->cfg.video.interlaced || r->cfg.video.segmented);
+    r->weave_have = r->weave_reported = 0;
+    r->anc_w = r->anc_n = 0;
+    r->demo_tc0 = 0;
+    if (r->cfg.demo || r->cfg.has_data) {
+        st_anc_decoder_free(r->anc);
+        r->anc = st_anc_decoder_new();
+        if (!r->anc_ring) r->anc_ring = g_malloc0(sizeof *r->anc_ring * ANC_RING);
+    }
     st_offset_init(&r->tracker);
     r->sync_vinfo_ok = 0;
     r->ptp_far_count = 0;
@@ -1412,6 +1534,15 @@ int st_receiver_start(st_receiver *r, char *err, size_t err_len)
             gst_object_unref(src);
             g_object_unref(gs);
         }
+        if (r->cfg.has_data) {
+            const st_sdp_media *m = &r->cfg.data;
+            int got = 0;
+            char derr[512];
+            r->dfd = st_socket_open(m->dest_addr, m->port, r->cfg.use_source_filter ? m->source_addr : NULL,
+                                    r->cfg.iface_name, r->cfg.iface_addr, 1 << 20, &got, derr, sizeof derr);
+            /* Bild und Ton laufen auch ohne Zusatzdaten weiter */
+            if (r->dfd < 0) emit(r, ST_EVENT_WARNING, 3, "Zusatzdaten werden nicht empfangen: %s", derr);
+        }
         if (r->cfg.has_video) add_probe(r->pipeline, "vsrc", "src", video_probe, r);
         if (r->cfg.has_audio) add_probe(r->pipeline, "asrc", "src", audio_probe, r);
     } else {
@@ -1464,6 +1595,10 @@ int st_receiver_start(st_receiver *r, char *err, size_t err_len)
     }
     g_atomic_int_set(&r->monitor_stop, 0);
     r->monitor = g_thread_new("st-monitor", monitor_thread, r);
+    if (r->dfd >= 0) {
+        g_atomic_int_set(&r->anc_stop, 0);
+        r->anc_thread = g_thread_new("st-anc", anc_thread, r);
+    }
     set_state(r, r->cfg.demo ? ST_STATE_RECEIVING : ST_STATE_WAITING);
     return 0;
 }
@@ -1474,6 +1609,11 @@ void st_receiver_stop(st_receiver *r)
         g_atomic_int_set(&r->monitor_stop, 1);
         g_thread_join(r->monitor);
         r->monitor = NULL;
+    }
+    if (r->anc_thread) {
+        g_atomic_int_set(&r->anc_stop, 1);
+        g_thread_join(r->anc_thread);
+        r->anc_thread = NULL;
     }
     if (r->pipeline) {
         gst_element_set_state(r->pipeline, GST_STATE_NULL);
@@ -1494,7 +1634,8 @@ void st_receiver_stop(st_receiver *r)
     }
     st_socket_close(r->vfd);
     st_socket_close(r->afd);
-    r->vfd = r->afd = -1;
+    st_socket_close(r->dfd);
+    r->vfd = r->afd = r->dfd = -1;
     if (r->clock) { gst_object_unref(r->clock); r->clock = NULL; }
     ptp_release(r);
     r->running = 0;
@@ -1510,6 +1651,8 @@ void st_receiver_free(st_receiver *r)
     if (!r) return;
     st_receiver_stop(r);
     st_receiver_stop_recording(r);
+    st_anc_decoder_free(r->anc);
+    g_free(r->anc_ring);
     g_mutex_clear(&r->lock);
     g_free(r);
 }
@@ -1551,7 +1694,7 @@ void st_receiver_get_stats(st_receiver *r, st_stats *o)
     o->v_rate_mbps = r->vs.rate_mbps;
     o->v_fps_measured = r->vs.fps;
     o->v_width_seen = r->vs.seen_w;
-    o->v_height_seen = r->vs.seen_interlace ? r->vs.seen_h * 2 : r->vs.seen_h;
+    o->v_height_seen = r->vs.seen_h;
     o->v_interlace_seen = r->vs.seen_interlace;
     o->v_ssrc = r->vs.ssrc;
     o->v_transit_ms = r->vs.transit_show / 1e6;
@@ -1566,6 +1709,10 @@ void st_receiver_get_stats(st_receiver *r, st_stats *o)
     o->a_payload_bytes = r->as.payload_bytes;
     o->a_ssrc = r->as.ssrc;
     o->a_transit_ms = r->as.transit_show / 1e6;
+    o->d_packets = r->ds.packets;
+    o->d_lost = r->ds.lost;
+    o->d_age_ms = r->ds.last_packet_us ? (now - r->ds.last_packet_us) / 1000.0 : -1;
+    o->d_ssrc = r->ds.ssrc;
     if (r->vs.packets && r->as.packets)
         o->av_capture_delta_ms = o->v_transit_ms - o->a_transit_ms;
     o->latency_ms = r->cfg.demo ? 0 : (double)r->lat_ns / 1e6;

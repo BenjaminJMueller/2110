@@ -1,5 +1,7 @@
 /* Unit-Tests: SDP-Parser, Formatprüfung, RTP-Zeitstempel, Versatzschätzer. */
 #include "st2110core.h"
+#include "st2110anc.h"
+#include "st2110scope.h"
 #include "st_internal.h"
 
 #include <math.h>
@@ -63,8 +65,8 @@ static void test_sdp(void)
 
     CHECK(parse("video_1080i50.sdp", m, 4) == 1);
     CHECK(m[0].interlaced == 1);
-    CHECK(st_check_media(&m[0], msg, sizeof msg) == ST_SUPPORT_NO);
-    CHECK(strstr(msg, "progressives Format") != NULL);
+    CHECK(st_check_media(&m[0], msg, sizeof msg) == ST_SUPPORT_WARNING);
+    CHECK(strstr(msg, "1080i50") != NULL);
 
     CHECK(parse("video_rgb.sdp", m, 4) == 1);
     CHECK(m[0].fps_num == 30000 && m[0].fps_den == 1001);
@@ -82,7 +84,7 @@ static void test_sdp(void)
 
     CHECK(parse("anc.sdp", m, 4) == 1);
     CHECK(m[0].kind == ST_MEDIA_DATA);
-    CHECK(st_check_media(&m[0], msg, sizeof msg) == ST_SUPPORT_NO);
+    CHECK(st_check_media(&m[0], msg, sizeof msg) == ST_SUPPORT_OK);
 
     CHECK(parse("invalid.sdp", m, 4) == -1);
     char err[128];
@@ -168,12 +170,151 @@ static void test_tracker(void)
     CHECK(snapped && llabs(t.offset - later) < MS);
 }
 
+static uint8_t ham(int n)
+{
+    int d1 = n & 1, d2 = n >> 1 & 1, d3 = n >> 2 & 1, d4 = n >> 3 & 1;
+    int p1 = 1 ^ d1 ^ d3 ^ d4, p2 = 1 ^ d1 ^ d2 ^ d4, p3 = 1 ^ d1 ^ d2 ^ d3, p4 = 1 ^ p1 ^ d1 ^ p2 ^ d2 ^ p3 ^ d3 ^ d4;
+    return (uint8_t)(p1 | d1 << 1 | p2 << 2 | d2 << 3 | p3 << 4 | d3 << 5 | p4 << 6 | d4 << 7);
+}
+
+/* OP-47-Paket mit Kopfzeile der Seite 150 und einer Textzeile */
+static void make_op47(st_anc_packet *p, const char *text)
+{
+    memset(p, 0, sizeof *p);
+    p->did = 0x43; p->sdid = 0x02; p->line = 12;
+    uint8_t *b = p->udw;
+    b[0] = 0x51; b[1] = 0x15; b[3] = 0x02; b[4] = 0x95; b[5] = 0x96;
+    int o = 9;
+    for (int k = 0; k < 2; k++) {
+        uint8_t *q = b + o;
+        q[0] = q[1] = 0x55; q[2] = 0x27;
+        int row = k ? 20 : 0;
+        q[3] = ham(1 | (row & 1) << 3); q[4] = ham(row >> 1);
+        memset(q + 5, 0x20, 40);
+        if (!k) {
+            /* Seite 50, C4 löschen, C6 Untertitel, C14 (deutscher Zeichensatz) */
+            int h[8] = { 0, 5, 0, 8, 0, 8, 0, 8 };
+            for (int i = 0; i < 8; i++) q[5 + i] = ham(h[i]);
+        } else {
+            q[5] = 0x0d; q[6] = 0x0b; q[7] = 0x0b;
+            for (int i = 0; text[i] && i < 36; i++) q[8 + i] = (uint8_t)text[i];
+            q[8 + strlen(text)] = 0x0a;
+        }
+        o += 45;
+    }
+    b[o++] = 0x74; o += 3;
+    b[2] = (uint8_t)o;
+    p->dc = o;
+}
+
+static void test_anc(void)
+{
+    st_anc_decoder *d = st_anc_decoder_new();
+    st_anc_info in;
+    uint8_t pl[1400];
+    const char *text = "Hallo Welt 123";
+    for (int n = 0; n < 40; n++) {
+        st_anc_packet p[4];
+        st_anc_make_timecode(&p[0], 23, 59, 59 + n / 25 - (n >= 25 ? 60 : 0), n % 25, 0, 0);
+        if (n >= 25) st_anc_make_timecode(&p[0], 0, 0, 0, n % 25, 0, 0);
+        st_anc_make_afd(&p[1], 9, 1);
+        uint8_t a, b;
+        st_cc608_popon(text, n, &a, &b);
+        st_anc_make_cdp(&p[2], (uint16_t)n, a, b);
+        make_op47(&p[3], "Gr}~e");
+        size_t len = st_anc_write(pl, sizeof pl, 0, 0, p, 4);
+        CHECK(len > 0 && len % 4 == 0);
+        st_anc_decode(d, pl, len, 1);
+    }
+    st_anc_get(d, &in);
+    CHECK(in.packets == 160 && in.checksum_errors == 0 && in.malformed == 0 && in.n_items == 4);
+    CHECK(strcmp(in.ltc, "00:00:00:14") == 0 && in.has_timecode == 1 && in.timecode_jumps == 0);
+    CHECK(in.has_afd && in.afd_code == 9 && in.afd_wide == 1);
+    CHECK(in.has_cc608 && !in.has_cc708 && strcmp(in.cc_text, text) == 0);
+    CHECK(in.has_teletext && in.teletext_page == 0x150 && strcmp(in.teletext_text, "Grüße") == 0);
+    /* Sprung, Drop Frame, falsche Prüfsumme, abgeschnittenes Paket */
+    st_anc_packet p;
+    st_anc_make_timecode(&p, 10, 20, 30, 12, 1, 0);
+    size_t len = st_anc_write(pl, sizeof pl, 0, 0, &p, 1);
+    st_anc_decode(d, pl, len, 1);
+    st_anc_get(d, &in);
+    CHECK(strcmp(in.ltc, "10:20:30;12") == 0 && in.timecode_jumps == 1);
+    pl[14] ^= 0x10;
+    st_anc_decode(d, pl, len, 1);
+    st_anc_decode(d, pl, len - 4, 1);
+    st_anc_decode(d, pl, 5, 1);
+    st_anc_get(d, &in);
+    CHECK(in.checksum_errors == 1 && in.malformed == 2);
+    CHECK(strcmp(in.ltc, "10:20:30;12") == 0);
+    /* Zufallsdaten dürfen nicht abstürzen */
+    uint32_t r = 1;
+    for (int k = 0; k < 20000; k++) {
+        size_t l = 8 + r % 200;
+        for (size_t i = 0; i < l; i++) { r ^= r << 13; r ^= r >> 17; r ^= r << 5; pl[i] = (uint8_t)r; }
+        pl[2] = 0; pl[3] = (uint8_t)(l - 8);
+        st_anc_decode(d, pl, l, (int)(r & 1));
+    }
+    st_anc_get(d, &in);
+    st_anc_decoder_free(d);
+}
+
+/* Roll-up: neue Zeile schiebt die alte nach oben, Akzente ersetzen das vorige Zeichen */
+static void test_cc_rollup(void)
+{
+    static const uint8_t seq[][2] = {
+        { 0x14, 0x26 }, { 0x14, 0x26 }, { 0x14, 0x70 }, { 0x14, 0x70 }, { 'E', 'i' }, { 'n', 's' },
+        { 0x14, 0x2d }, { 0x14, 0x2d }, { 'Z', 'w' }, { 'e', 'i' }, { 'a', 0 }, { 0x13, 0x31 }, { 0x13, 0x31 },
+    };
+    st_anc_decoder *d = st_anc_decoder_new();
+    for (size_t i = 0; i < sizeof seq / sizeof seq[0]; i++) {
+        st_anc_packet p;
+        uint8_t pl[512];
+        st_anc_make_cdp(&p, (uint16_t)i, seq[i][0], seq[i][1]);
+        st_anc_decode(d, pl, st_anc_write(pl, sizeof pl, 0, 0, &p, 1), 1);
+    }
+    st_anc_info in;
+    st_anc_get(d, &in);
+    CHECK(strcmp(in.cc_text, "Eins\nZweiä") == 0);
+    st_anc_decoder_free(d);
+}
+
+static void test_scope(void)
+{
+    enum { W = 320, H = 180 };
+    static uint8_t img[W / 2 * 5 * H], out[256 * 256 * 4];
+    /* 75-%-Rot nach BT.709: Y 204, Cb 435, Cr 848 */
+    uint64_t v = (uint64_t)435 << 30 | (uint64_t)204 << 20 | (uint64_t)848 << 10 | 204;
+    for (size_t i = 0; i < sizeof img; i += 5) for (int k = 0; k < 5; k++) img[i + (size_t)k] = (uint8_t)(v >> (32 - 8 * k));
+    st_video_frame f;
+    memset(&f, 0, sizeof f);
+    f.data = img; f.size = sizeof img; f.width = W; f.height = H; f.stride = W / 2 * 5; f.pixfmt = ST_PIXFMT_UYVP;
+    float t[12];
+    st_scope_targets(0, t);
+    CHECK(fabsf(t[0] - 435) < 1.5f && fabsf(t[1] - 848) < 1.5f);   /* 75-%-Rot, BT.709 */
+    CHECK(st_scope_render(ST_SCOPE_WAVEFORM, &f, out, 256, 256) == 0);
+    int row = (1023 - 204) * 255 / 1023;
+    CHECK(out[(row * 256 + 128) * 4 + 1] > 100 && out[((row + 4) * 256 + 128) * 4 + 1] == 0);
+    CHECK(st_scope_render(ST_SCOPE_VECTOR, &f, out, 256, 256) == 0);
+    CHECK(out[((1023 - 848) * 255 / 1023 * 256 + 435 * 255 / 1023) * 4 + 2] > 100);
+    CHECK(st_scope_render(ST_SCOPE_PARADE, &f, out, 256, 256) == 0);
+    CHECK(st_scope_render(ST_SCOPE_HISTOGRAM, &f, out, 256, 256) == 0);
+    int lo, hi;
+    double g;
+    st_scope_levels(&f, &lo, &hi, &g);
+    CHECK(lo == 204 && hi == 204 && g < 1);
+    f.size = 10;
+    CHECK(st_scope_render(ST_SCOPE_WAVEFORM, &f, out, 256, 256) == -1);
+}
+
 int main(int argc, char **argv)
 {
     snprintf(dir, sizeof dir, "%s", argc > 1 ? argv[1] : "tests/sdp");
     test_sdp();
     test_clock();
     test_tracker();
+    test_anc();
+    test_cc_rollup();
+    test_scope();
     printf("%d Prüfungen, %d Fehler\n", checks, fails);
     return fails ? 1 : 0;
 }

@@ -24,5 +24,7 @@ run "${W}x${H}p25, 8 Kanäle 1 ms, Testbild" "--size ${W}x${H} --fps 25 --channe
 run "${W}x${H}p50, 16 Kanäle 125 µs, Lippensynchron-Testsignal" "--size ${W}x${H} --fps 50 --channels 16 --ptime-us 125 --sync-pattern" \
   "50 B/s" "abs(v_fps-50)<0.2" "Audio 125 µs" "abs(a_ptime_ms-0.125)<0.001" "lippensynchron < 1 ms" "sync_n>=5 and abs(sync_avg_ms)<1"
 run "29,97 B/s" "--size ${W}x${H} --fps 30000/1001 --channels 2" "Bildrate 29,97" "abs(v_fps-29.97)<0.05"
+run "Fehlersimulation: 1 % Verlust, Ton +120 ms" "--size 640x360 --fps 25 --channels 2 --sync-pattern --loss 1 --audio-offset-ms 120" \
+  "Verlust etwa 1 %" "0.005 < v_lost/(v_packets+v_lost) < 0.015 and a_lost > 20" "Ton 120 ms später" "sync_n>=4 and abs(sync_last_ms-120)<4"
 echo "Ergebnis: $pass bestanden, $fail fehlgeschlagen"
 [ $fail -eq 0 ]

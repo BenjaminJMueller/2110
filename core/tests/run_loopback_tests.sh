@@ -103,8 +103,6 @@ else
 fi
 
 echo "== 8 Nicht unterstützte Formate werden abgewiesen"
-$B/st2110-probe --video-sdp tests/sdp/video_1080i50.sdp --duration 1 > "$OUT/t8.txt" 2>&1
-grep_check "1080i abgewiesen mit Abhilfe" "$OUT/t8.txt" "progressives Format"
 $B/st2110-probe --video-sdp tests/sdp/video_rgb.sdp --duration 1 > "$OUT/t8b.txt" 2>&1
 grep_check "RGB abgewiesen mit Abhilfe" "$OUT/t8b.txt" "YCbCr 4:2:2"
 
